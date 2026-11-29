@@ -178,7 +178,19 @@ function loanHTML(i, open, linkAttr, totalInput, beforeInput) {
 }
 const cardFrom = k => (cardCfg(k) || {}).from || ST.spendTo;
 // friends: names typed before plus anyone who appears in the data (never Mom: she is not split with)
-const friendList = () => [...new Set([...ST.people, ...ST.entries.flatMap(e => (e.shares || []).map(s => s.p))])];
+const friendList = () => [...new Set([...ST.people, ...ST.entries.flatMap(e => (e.shares || []).map(s => s.p))])].filter(p => !(ST.hiddenPeople || []).includes(p));
+// rename someone everywhere: friend list, splits and money owed to/by them
+function renamePerson(a, b) {
+  b = b.trim(); if (!b || a === b) return;
+  ST.people = [...new Set(ST.people.map(p => (p === a ? b : p)).concat(ST.people.includes(a) ? [] : []))];
+  for (const e of ST.entries) {
+    if (e.shares) e.shares = e.shares.map(x => (x.p === a ? { ...x, p: b } : x));
+    if (e.from === 'person:' + a) e.from = 'person:' + b;
+    if (e.to === 'person:' + a) e.to = 'person:' + b;
+  }
+  ST.hiddenPeople = (ST.hiddenPeople || []).filter(p => p !== b);
+  persist();
+}
 function acct(a) {
   const x = acctOf(a) || cardCfg(a); if (x && x.n) return x.n;
   if (a === 'SCB') return 'SCB'; if (a === 'KPLUS') return 'K+'; if (a === 'DIME') return 'Dime';
@@ -277,6 +289,11 @@ function home() {
     $('heroWhy').innerHTML = `<span>${esc(tl(`This cycle's salary ฿${fm0(ST.salary || 0)} is not recorded yet. When it arrives, split it from To do and this turns positive.`, `ยังไม่ได้จดเงินเดือนรอบนี้ ฿${fm0(ST.salary || 0)} พอเงินเข้า กดแบ่งเงินในต้องจัดการ ตัวเลขจะกลับเป็นบวก`))}</span>`;
   } else
   $('perDay').innerHTML = r.safe < 0 ? `<b style="color:#ff9b85">${r.safe + r.reserved >= 0 ? tl('Bills set aside are more than you have', 'บิลที่กันไว้มากกว่าเงินที่มี') : tl('Short this cycle', 'รอบนี้เงินไม่พอ')}</b>` : tl(`<span class="num">฿${fm0(Math.max(0, r.perDay))}</span> a day`, `วันละ <span class="num">฿${fm0(Math.max(0, r.perDay))}</span>`);
+  { const spentToday = ST.entries.filter(e => e.type === 'expense' && e.date === ST.today && !C.isPot(e.from) && !e.bill).reduce((t, e) => t + C.myShare(e), 0);
+    let el = $('todaySpent'); if (!el) { el = document.createElement('div'); el.id = 'todaySpent'; el.className = 'rrow'; $('perDay').parentNode.after(el); }
+    const left = Math.max(0, r.perDay) - spentToday;
+    el.innerHTML = r.safe >= 0 ? `<span>${tl('Spent today', 'วันนี้ใช้ไป')} <b class="num">฿${fm0(spentToday)}</b></span><span>${left >= 0 ? tl('left today', 'เหลือของวันนี้') + ` <b class="num">฿${fm0(left)}</b>` : tl('over today by', 'เกินของวันนี้') + ` <b class="num">฿${fm0(-left)}</b>`}</span>` : '';
+    el.hidden = r.safe < 0; }
   // how far through the cycle we are
   const span = C.daysBetween(cyc.start, cyc.end) + 1, gone = C.daysBetween(cyc.start, ST.today) + 1;
 
@@ -640,7 +657,7 @@ function buildEntry0() {
     const sh = sharesFor(amount); if (sh.length) e.shares = sh;
     return e;
   }
-  if (F.type === 'income' && F.incCat === '__repay') return { type: 'transfer', date: F.date, amount, from: 'person:' + F.repay, to: F.to, ...(F.note.trim() ? { note: F.note.trim() } : {}) };
+  if (F.type === 'income' && F.incCat === '__repay') { const owed = Math.max(0, C.balances(ST)['person:' + F.repay] || 0); return { type: 'transfer', date: F.date, amount: Math.min(amount, owed || amount), from: 'person:' + F.repay, to: F.to, ...(F.note.trim() ? { note: F.note.trim() } : {}) }; }
   if (F.type === 'income') return { type: 'income', date: F.date, amount, to: F.to, cat: F.incCat, ...(F.note.trim() ? { note: F.note.trim() } : {}) };
   return { type: 'transfer', date: F.date, amount, from: F.tFrom, to: F.tTo, ...(F.note.trim() ? { note: F.note.trim() } : {}) };
 }
@@ -700,7 +717,7 @@ function renderAdd() {
     const mb = $('cats').querySelector('[data-k="__more"]'); if (mb) { mb.classList.add('morec'); mb.setAttribute('aria-pressed', 'false'); }
     $('place').value = F.place;
     const q = F.place.trim().toLowerCase(), hits = ST.places.filter(p => !q || p.n.toLowerCase().includes(q)).slice(0, 5);
-    $('placeChips').innerHTML = hits.map((p, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="${p.n.toLowerCase() === q}">${esc(p.n)}<span class="pill">${esc(cn(p.c))} · ${esc(acct(p.s))}</span></button>`).join('');
+    $('placeChips').innerHTML = hits.map((p, i) => `<button type="button" class="chip" data-i="${i}" aria-pressed="${p.n.toLowerCase() === q}">${esc(p.n)}<span class="pill">${esc(cn(p.c))}</span></button>`).join('');
     $('placeChips').querySelectorAll('button').forEach(b => b.onclick = () => { const p = hits[+b.dataset.i]; F.place = p.n; F.cat = p.c; renderAdd(); });
     $('people').innerHTML = withCur(friendList(), null).concat(F.split.filter(p => !friendList().includes(p))).map(p => `<button type="button" class="chip" aria-pressed="${F.split.includes(p)}" data-p="${esc(p)}">${esc(p)}</button>`).join('');
     $('people').querySelectorAll('button').forEach(b => b.onclick = () => { const p = b.dataset.p; F.split = F.split.includes(p) ? F.split.filter(x => x !== p) : [...F.split, p]; delete F.custom[p]; F.confirmed = false; renderAdd(); });
@@ -844,29 +861,37 @@ function renderQuickIO() {
   $('qv').textContent = fmAmt(F.amount);
   const ready = amt > 0 && (!repay || F.repay) && (isI || F.tFrom !== F.tTo);
   const e = ready ? buildEntry() : null, v = e ? C.validate(ST, e) : null;
-  if (e && v.ok) { const then = C.safeToSpend({ ...ST, entries: [...ST.entries, { ...e, id: -1 }] }, ST.today).safe;
+  if (e && v.ok) { const gift = amt - e.amount, then = C.safeToSpend({ ...ST, entries: [...ST.entries, { ...e, id: -1 }, ...(repay && gift > 0 ? [{ type: 'income', date: F.date, amount: gift, to: F.to, cat: 'other-in', id: -2 }] : [])] }, ST.today).safe;
     $('qAfter').innerHTML = then === now ? tl('Safe to spend stays the same', 'ยอดใช้ได้จริงไม่เปลี่ยน') : `${tl('Safe to spend after this', 'หลังจดแล้วใช้ได้จริง')} <b class="num ${then < 0 ? 'neg' : ''}">${then < 0 ? '−' : ''}฿${fm(Math.abs(then))}</b>`;
   } else $('qAfter').innerHTML = `${tl('Safe to spend now', 'ใช้ได้จริงตอนนี้')} <b class="num">${now < 0 ? '−' : ''}฿${fm(Math.abs(now))}</b>`;
   $('qFrom').innerHTML = isI ? `${tl('Into', 'เข้า')} <b>${esc(acct(F.to))}</b>` : `${tl('From', 'จาก')} <b>${esc(acct(F.tFrom))}</b>`;
   $('qTo').hidden = isI; $('qTo').innerHTML = `${tl('To', 'ไป')} <b>${esc(acct(F.tTo))}</b>`;
   $('qDate').innerHTML = dateLbl();
   $('qMore').hidden = repay;
-  $('qMore').innerHTML = F.note.trim() ? `<b>${tl('Note', 'โน้ต')}: ${esc(F.note.trim())}</b>` : tl('+ Note', '+ โน้ต');
+  $('qMore').innerHTML = F.note.trim() ? `<b>${tl('Note', 'โน้ต')}: ${esc(F.note.trim())}</b>` : isI ? tl('+ From whom / note', '+ รับจากใคร / โน้ต') : tl('+ Note', '+ โน้ต');
   let tiles = '';
   if (isI) {
-    tiles = [...ST.incCats.map(c => [c.id, L === 'th' ? c.th : c.en, 'i-tag']), ['__repay', tl('Friend paid back', 'เพื่อนคืนเงิน'), 'i-user']]
+    tiles = [...ST.incCats.filter(c => !c.arch).map(c => [c.id, L === 'th' ? c.th : c.en, 'i-tag']), ['__repay', tl('Friend paid back', 'เพื่อนคืนเงิน'), 'i-user'], ['__newinc', tl('+ New kind', '+ ประเภทใหม่'), 'i-plus']]
       .map(([k, l, ic]) => `<button type="button" class="qcat" aria-pressed="${k === F.incCat}" data-k="${esc(k)}"><svg class="i"><use href="#${ic}"/></svg><span>${esc(l)}</span></button>`).join('');
     if (repay) { const ow = owedToMe();
       tiles += ow.length ? ow.map(([p, v]) => `<button type="button" class="qcat" aria-pressed="${p === F.repay}" data-p="${esc(p)}"><span><b>${esc(person(p))}</b><br><small class="num">${tl('owes', 'ค้าง')} ฿${fm(v)}</small></span></button>`).join('')
         : `<p class="qhint" style="grid-column:1/-1">${tl('No friend owes you money right now.', 'ตอนนี้ไม่มีเพื่อนค้างเงินคุณ')}</p>`; }
   }
   $('qCats').innerHTML = tiles; $('qCats').hidden = !isI; $('qCats').classList.remove('ready');
-  $('qCats').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { F.incCat = b.dataset.k; if (F.incCat !== '__repay') F.repay = ''; if (amt > 0 && F.incCat !== '__repay') return setPad(false); renderAdd(); });
+  $('qCats').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { if (b.dataset.k === '__newinc') {
+      sheet(tl('New income kind', 'ประเภทรายรับใหม่'), [], '', () => {}, `<input class="note" id="qsInc" autocomplete="off" placeholder="${tl('e.g. Freelance, Sold something', 'เช่น งานพิเศษ, ขายของ')}"><button type="button" class="btn" id="qsIncAdd">${tl('Add', 'เพิ่ม')}</button>`);
+      $('qsIncAdd').onclick = () => { const n = $('qsInc').value.trim(); if (!n) return $('qsInc').focus();
+        const hit = ST.incCats.find(c => c.th.toLowerCase() === n.toLowerCase() || c.en.toLowerCase() === n.toLowerCase());
+        if (hit) { hit.arch = false; F.incCat = hit.id; } else { const id = 'in-' + Date.now().toString(36); ST.incCats.push({ id, en: n, th: n }); F.incCat = id; }
+        persist(); closeSheet(); };
+      return; }
+    F.incCat = b.dataset.k; if (F.incCat !== '__repay') F.repay = ''; if (amt > 0 && F.incCat !== '__repay') return setPad(false); renderAdd(); });
   $('qCats').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { F.repay = b.dataset.p; const o = owedToMe().find(([p]) => p === F.repay); if (!amt && o) F.amount = (o[1] / 100).toFixed(2); setPad(false); });
-  $('qHint').textContent = v && !v.ok ? tr(v.errors[0].msg) : !amt ? tl('Tap the amount to type it', 'แตะที่ยอดเงินเพื่อใส่ตัวเลข') : repay && !F.repay ? tl('Who paid you back?', 'เพื่อนคนไหนคืน?') : !isI && F.tFrom === F.tTo ? tl('Pick a different "To"', 'เลือกปลายทางที่ไม่ใช่บัญชีเดิม') : tl('Check, then tap Save', 'ตรวจแล้วกดบันทึก');
+  const extra = repay && F.repay && e ? amt - e.amount : 0;
+  $('qHint').textContent = extra > 0 ? tl(`${person(F.repay)} owed ฿${fm(e.amount)}; the extra ฿${fm(extra)} is saved as income (a gift)`, `${person(F.repay)} ค้าง ฿${fm(e.amount)} · ส่วนเกิน ฿${fm(extra)} จดเป็นรายรับ (${person(F.repay)}ให้เพิ่ม)`) : v && !v.ok ? tr(v.errors[0].msg) : !amt ? tl('Tap the amount to type it', 'แตะที่ยอดเงินเพื่อใส่ตัวเลข') : repay && !F.repay ? tl('Who paid you back?', 'เพื่อนคนไหนคืน?') : !isI && F.tFrom === F.tTo ? tl('Pick a different "To"', 'เลือกปลายทางที่ไม่ใช่บัญชีเดิม') : tl('Check, then tap Save', 'ตรวจแล้วกดบันทึก');
   const ok = !!(v && v.ok); $('qSave').disabled = !ok;
   const kind = isI ? (repay ? (F.repay ? tl(`${person(F.repay)} paid back`, `${person(F.repay)} คืนเงิน`) : '') : ((ST.incCats.find(c => c.id === F.incCat) || {})[L === 'th' ? 'th' : 'en'] || '')) : `${acct(F.tFrom)} → ${acct(F.tTo)}`;
-  $('qSave').textContent = ok ? tl(`Save ${isI ? '' : 'move '}${kind} ฿${fm(amt)}`, `บันทึก ${isI ? 'รับ' : 'โอน'} ${kind} ฿${fm(amt)}`) : tl('Save', 'บันทึก');
+  $('qSave').textContent = ok && repay ? tl(`Save: from ${person(F.repay)} ฿${fm(amt)}`, `บันทึก รับจาก ${person(F.repay)} ฿${fm(amt)}`) : ok ? tl(`Save ${isI ? '' : 'move '}${kind} ฿${fm(amt)}`, `บันทึก ${isI ? 'รับ' : 'โอน'} ${kind} ฿${fm(amt)}`) : tl('Save', 'บันทึก');
   $('qSheetPad').classList.toggle('off', !PAD);
   drawPad($('qPad'), renderQuick);
 }
@@ -874,8 +899,12 @@ function quickSaveIO() {
   const e = buildEntry(), v = C.validate(ST, e);
   if (!v.ok) { toast(tr(v.errors[0].msg)); return; }
   if (v.warnings.length) { F.full = true; renderAdd(); scrollTo(0, 0); return; }
-  const what = $('qSave').textContent.replace(/^(Save|บันทึก) /, '');
+  const what = $('qSave').textContent.replace(/^(Save:?|บันทึก) /, '');
+  const amt = C.toSatang(F.amount || 0), extra = F.type === 'income' && F.incCat === '__repay' ? amt - e.amount : 0;
   commit(e, { msg: tl(`Saved: ${what}`, `บันทึกแล้ว: ${what}`) });
+  if (extra > 0) { const gift = { type: 'income', date: F.date, amount: extra, to: F.to, cat: 'other-in', note: tl(`${person(F.repay)} gave extra`, `${person(F.repay)}ให้เพิ่ม`) };
+    const first = undoStack; commit(gift, { msg: tl(`Saved: ฿${fm(e.amount)} paid back + ฿${fm(extra)} extra as income`, `บันทึกแล้ว: คืน ฿${fm(e.amount)} + ให้เพิ่ม ฿${fm(extra)} (รายรับ)`) });
+    const second = undoStack; undoStack = () => { second(); first(); }; }
   F = { ...blankForm(), type: F.type, incCat: F.incCat === '__repay' ? 'salary' : F.incCat }; renderAdd();
 }
 function quickSave(cat) {
@@ -1183,6 +1212,16 @@ function applyLook() {
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
 function renderSet() {
+  { const bal = C.balances(ST), list = [...new Set([...friendList(), ...Object.keys(bal).filter(k => C.isPerson(k) && bal[k]).map(k => k.slice(7))])];
+    $('pplEd').innerHTML = list.length ? list.map((p, i) => { const v = bal['person:' + p] || 0;
+      return `<div class="ed"><input class="name" id="pn${i}" value="${esc(p)}" aria-label="${esc(p)}"><span class="hint" style="font-size:13px">${v > 0 ? tl('owes you', 'ค้างคุณ') + ' ' + fm0(v) : v < 0 ? tl('you owe', 'คุณค้าง') + ' ' + fm0(-v) : tl('settled', 'ไม่มียอดค้าง')}</span>${v ? '' : `<button class="act" id="pd${i}">${tl('Remove', 'ลบ')}</button>`}</div>`; }).join('')
+      : `<p class="hint">${tl('Friends appear here once you split a bill with them.', 'ชื่อเพื่อนจะขึ้นที่นี่เมื่อหารรายการกับเขา')}</p>`;
+    list.forEach((p, i) => { $('pn' + i).onchange = ev => { const n = ev.target.value.trim();
+        if (!n) { ev.target.value = p; return; }
+        if (n !== p && list.includes(n)) { ev.target.value = p; toast(tl(`${n} already exists`, `มีชื่อ ${n} อยู่แล้ว`)); return; }
+        renamePerson(p, n); toast(tl(`Renamed to ${n}`, `เปลี่ยนชื่อเป็น ${n} แล้ว`)); renderSet(); };
+      const d = $('pd' + i); if (d) d.onclick = () => { if (!d.dataset.armed) { d.dataset.armed = 1; d.textContent = tl('Tap again', 'แตะอีกครั้ง'); return; }
+        ST.people = ST.people.filter(x => x !== p); ST.hiddenPeople = [...new Set([...(ST.hiddenPeople || []), p])]; persist(); toast(tl(`Removed ${p}. Past entries keep the name.`, `ลบ ${p} แล้ว รายการเก่ายังมีชื่อนี้อยู่`)); renderSet(); }; }); }
   // the running version = the cache this copy was loaded from (old caches are deleted when a new version takes over)
   if (window.caches) caches.keys().then(ks => { const v = ks.filter(k => /\d/.test(k) && k.startsWith('beta-') === location.pathname.includes('/beta/')).sort((a, b) => (+b.match(/\d+$/) || 0) - (+a.match(/\d+$/) || 0))[0]; const el = $('verInfo');
     if (v && el) { el.textContent = tl('Version ', 'เวอร์ชัน ') + v.replace(/^beta-runway-/, 'beta ').replace(/^payday-runway-?/, ''); el.hidden = false; } }).catch(() => {});
