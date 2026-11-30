@@ -293,6 +293,8 @@
     return (state.bills || []).map(bl => {
       // paid ahead (e.g. 3 months of YouTube at once): nothing to set aside until the cycle that ends after paidUntil
       if (bl.paidUntil && cyc.end.slice(0, 7) <= bl.paidUntil) return { ...bl, paid: 0, left: 0, reserve: 0, prepaid: true };
+      // a bill with an end month (e.g. a fund buy for one year) stops once a cycle starts after it
+      if (bl.until && cyc.end.slice(0, 7) > bl.until) return { ...bl, paid: 0, left: 0, reserve: 0, ended: true };
       let paid = 0;
       for (const e of state.entries) {
         if ((e.type !== 'expense' && !(e.type === 'transfer' && e.bill)) || e.date < cyc.start || e.date > asOf) continue;
@@ -410,7 +412,7 @@
     const bal = (state.pots || []).some(p => !p.monthly && (p.fixed || p.goal)) ? balances(state, { asOf: addDays(cycleStart, -1) }) : {};
     for (const p of state.pots || []) if (!p.arch && p.id !== 'cashflow') pots[p.id] = p.monthly || (p.fixed || p.goal ? potPlan(p, bal['pot:' + p.id] || 0, cycleStart).amount : 0);
     const end = cycleOf(cycleStart, state.payday).end.slice(0, 7);
-    const bills = (state.bills || []).reduce((s, b) => s + (isPot(b.from) || (b.paidUntil && end <= b.paidUntil) ? 0 : b.amount), 0);
+    const bills = (state.bills || []).reduce((s, b) => s + (isPot(b.from) || (b.paidUntil && end <= b.paidUntil) || (b.until && end > b.until) ? 0 : b.amount), 0);
     return { salary: ov.salary != null ? ov.salary : (state.salary || 0), cats, pots, bills };
   }
   const extraIncome = (state, cycle) => state.entries.reduce((s, e) =>
