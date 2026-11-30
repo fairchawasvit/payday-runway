@@ -242,6 +242,7 @@ const MSG_TH = [
   [/^Not enough in this pocket\. It would be (.+) short\.$/, (m, a) => `เงินในกองไม่พอ ขาดอยู่ ${a}`],
   [/^(\S+) would go below zero by (.+)\. Did you forget to record income or a transfer\?$/, (m, a, b) => `${nm(a)} จะติดลบ ${b} บาท ลืมจดเงินเข้าหรือการโอนหรือเปล่า? ถ้ายอดในบัญชีจริงมีพอ อาจเป็นเพราะยอดตอนเริ่มใช้ไม่ตรง แก้ได้ที่ ตั้งค่า → ยอดตอนเริ่มใช้`],
 ];
+MSG_TH.unshift([/^This date is in an earlier cycle \((\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})\)\. It changes that cycle's totals\.$/, (m, a, b) => `วันที่นี้อยู่ในรอบก่อน (${dl(a)} – ${dl(b)}) ยอดของรอบนั้นจะเปลี่ยน ใช่วันนี้แน่ไหม?`]);
 MSG_TH.unshift([/^Salary (.+) is already recorded this cycle \((\d{4}-\d{2}-\d{2})\)\. Record it again\?$/, (m, a, d) => `รอบนี้จดเงินเดือนแล้ว ${a} บาท (${dl(d)}) ถ้าเป็นโบนัสหรือรายได้อื่น เปลี่ยนเป็นหมวดอื่นได้ จดเงินเดือนซ้ำไหม?`]);
 const MSG_EN = [[/^(\S+) would go below zero by (.+)\. (.*)$/, (m, a, b, c) => `${nm(a)} would go below zero by ${b}. ${c}`]];
 function tr(m) { for (const [re, f] of (L === 'th' ? MSG_TH : MSG_EN)) { const x = String(m).match(re); if (x) return f(...x); } return m; }
@@ -512,7 +513,7 @@ function overviewCard(cs) {
   const o = cs.overview, el = $('ovCard'); el.hidden = !ST.setupDone; if (el.hidden) return;
   const row = (k, v, sub = '') => `<div class="ln"><span class="k">${k}${sub ? `<small>${sub}</small>` : ''}</span><span class="num">${fm0(v)}</span></div>`;
   const cf = cs.cashflow, short = o.left < 0, pull = short ? Math.min(-o.left, cf) : 0;
-  el.innerHTML = `<details class="ovfold"${OV_OPEN ? ' open' : ''}><summary><span>${tl('This cycle overall', 'ภาพรวมรอบนี้')}</span><span class="num">${tl('in', 'รับ')} ${fm0(o.inTotal)}${o.salaryIn && o.inTotal > o.salary ? tl(` (salary + other ${fm0(o.inTotal - o.salary)})`, ` (เงินเดือน + อื่นๆ ${fm0(o.inTotal - o.salary)})`) : ''} · ${tl('spent', 'ใช้')} ${fm0(o.spend + o.bills)}</span></summary><div class="ledger">`
+  el.innerHTML = `<details class="ovfold"${OV_OPEN ? ' open' : ''}><summary><span class="ovt">${tl('This cycle overall', 'ภาพรวมรอบนี้')}${o.salaryIn && o.inTotal > o.salary ? `<small>${tl(`salary + other ฿${fm0(o.inTotal - o.salary)}`, `เงินเดือน + อื่นๆ ฿${fm0(o.inTotal - o.salary)}`)}</small>` : ''}</span><span class="num">${tl('in', 'รับ')} ${fm0(o.inTotal)} · ${tl('spent', 'ใช้')} ${fm0(o.spend + o.bills)}</span></summary><div class="ledger">`
     + row(tl('Received', 'ได้รับ'), o.inTotal, [o.salaryIn ? tl(`salary ${fm0(o.salary)}`, `เงินเดือน ${fm0(o.salary)}`) : tl(`salary ${fm0(o.salary)} (not in yet)`, `เงินเดือน ${fm0(o.salary)} (ยังไม่เข้า)`), o.extra ? tl(`extra ${fm0(o.extra)}`, `เงินพิเศษ ${fm0(o.extra)}`) : '', o.drew ? tl(`from Cash flow ${fm0(o.drew)}`, `ดึงจาก Cash flow ${fm0(o.drew)}`) : ''].filter(Boolean).join(' · '))
     + row(tl('Spent', 'ใช้จ่าย'), o.spend + o.bills, tl(`categories ${fm0(o.spend)} · bills ${fm0(o.bills)}`, `หมวด ${fm0(o.spend)} · บิล ${fm0(o.bills)}`))
     + row(tl('Saved to pockets', 'เก็บเข้ากอง'), o.pots)
@@ -661,7 +662,7 @@ function reconcile() {
   };
 }
 $('realScb').oninput = () => { $('realScb').dataset.touched = 1; reconcile(); };
-document.querySelectorAll('[data-qa]').forEach(b => b.onclick = () => { const k = b.dataset.qa; if (k === 'plan') return go('plan'); F = { ...blankForm(), type: k }; go('add'); });
+document.querySelectorAll('[data-qa]').forEach(b => b.onclick = () => { const k = b.dataset.qa; if (k === 'plan') return go('plan'); F = { ...blankForm(), type: k, picked: true }; go('add'); });
 $('toWallet').onclick = () => go('wallet');
 // let a mouse drag the wallet strip sideways (a finger already can)
 { const el = $('strip'); let x0 = null, s0 = 0;
@@ -801,7 +802,7 @@ function seg(el, items, cur, onPick) {
 function renderAdd() {
   $('addTitle').textContent = F.editingId ? tl('Edit entry', 'แก้ไขรายการ') : tl('New entry', 'จดรายการ');
   $('cancelEdit').hidden = !F.editingId;
-  seg($('etype'), [['expense', tl('Spend', 'จ่าย')], ['income', tl('Income', 'รับ')], ['transfer', tl('Move', 'โอน')]], F.type, k => { F.type = k; });
+  seg($('etype'), [['expense', tl('Spend', 'จ่าย')], ['income', tl('Income', 'รับ')], ['transfer', tl('Move', 'โอน')]], F.type, k => { F.type = k; F.picked = true; });
   // a new spend starts on the keypad; editing, income, moves and "more details" use the full form
   const quick = (!F.editingId || (F.type === 'transfer' && F.tTo === BUY)) && !F.full;
   $('quick').hidden = !quick; $('full').hidden = quick;
@@ -926,6 +927,7 @@ const CAT_ICO = { food: 'i-food', fuel: 'i-fuel', power: 'i-bolt', rent: 'i-home
 const fmAmt = v => { if (!v) return '0'; const [a, b] = v.split('.'); return Number(a || 0).toLocaleString('en-US') + (b !== undefined ? '.' + b : ''); };
 function sheet(title, items, cur, onPick, extra = '') {
   $('qsT').textContent = title;
+  items = items.filter(([k]) => k !== BUY || title === tl('To', 'ไปที่')); // the buy marker is never an account to pick
   $('qsRow').innerHTML = items.map(([k, l]) => k === '' ? `<p class="qsgrp">${esc(l)}</p>` : `<button type="button" class="chip" aria-pressed="${k === cur}" data-k="${esc(k)}">${esc(l)}</button>`).join('');
   $('qsExtra').innerHTML = extra; $('qSheet').hidden = false; PAD = false; $('qSheetPad').classList.add('off'); $('fSheetPad').classList.add('off'); $('s-add').classList.remove('padon');
   $('qsRow').querySelectorAll('button').forEach(b => b.onclick = () => { onPick(b.dataset.k); });
@@ -989,7 +991,7 @@ document.querySelectorAll('.padok').forEach(b => b.onclick = () => setPad(false)
 // the quick keypad carries the Save button too, so the keyboard never hides it
 { const ok = $('qSheetPad').querySelector('.padok'), sv = document.createElement('button'); sv.type = 'button'; sv.className = 'btn padsave'; sv.hidden = true; ok.before(sv);
   sv.onclick = () => { setPad(false); $('qSave').click(); };
-  const sync = () => { sv.hidden = $('qSave').disabled; sv.textContent = $('qSave').textContent; ok.classList.toggle('ghost', !sv.hidden); };
+  const sync = () => { const off = $('qSave').disabled; sv.hidden = false; sv.style.visibility = off ? 'hidden' : 'visible'; sv.disabled = off; sv.textContent = $('qSave').textContent; ok.classList.toggle('ghost', !off); };
   new MutationObserver(sync).observe($('qSave'), { attributes: true, childList: true, characterData: true, subtree: true }); sync(); }
 document.querySelector('.qamt').onclick = () => setPad(true);
 $('amt').addEventListener('click', () => { if ($('amt').readOnly) setPad(true); });
@@ -1121,7 +1123,7 @@ function quickSaveIO() {
   if (extra > 0) { const gift = { type: 'income', date: F.date, amount: extra, to: F.to, cat: 'other-in', note: tl(`${person(F.repay)} gave extra`, `${person(F.repay)}ให้เพิ่ม`) };
     const first = undoStack; commit(gift, { msg: tl(`Saved: ฿${fm(e.amount)} paid back + ฿${fm(extra)} extra as income`, `บันทึกแล้ว: คืน ฿${fm(e.amount)} + ให้เพิ่ม ฿${fm(extra)} (รายรับ)`) });
     const second = undoStack; undoStack = () => { second(); first(); }; }
-  const back = F.fromPlan; F = { ...blankForm(), type: F.type, incCat: F.incCat === '__repay' ? 'salary' : F.incCat }; if (back) go('plan'); else renderAdd();
+  const back = F.fromPlan; F = { ...blankForm(), type: F.picked ? F.type : 'expense', picked: F.picked, incCat: F.incCat === '__repay' ? 'salary' : F.incCat }; // a prefilled move returns to Spend if (back) go('plan'); else renderAdd();
 }
 function quickSave(cat) {
   if (!(C.toSatang(F.amount || 0) > 0) || !cat) return;
@@ -1238,7 +1240,7 @@ function renderHist() {
   const keys = Object.keys(byM).sort().reverse(), cycName = k => `${dl(k)} – ${dly(cyc(k).end)}`;
   $('mjump').innerHTML = keys.map(k => `<button data-k="${k}">${dl(k)}</button>`).join('');
   $('mjump').querySelectorAll('button').forEach(b => b.onclick = () => { openMonths.add(b.dataset.k); if (HV === 'month') renderHist(); $('m-' + b.dataset.k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  const spentOf = list => list.filter(e => e.type === 'expense').reduce((s, e) => s + C.myShare(e), 0);
+  const spentOf = list => list.filter(e => e.type === 'expense' && !C.isPot(e.from)).reduce((s, e) => s + C.myShare(e), 0);
   if (!rows.length) { $('hlist').innerHTML = `<p class="empty">${ST.entries.length ? tl('No entries match this filter.', 'ไม่มีรายการที่ตรงกับตัวกรองนี้') : tl('No entries yet. Tap + to record your first one.', 'ยังไม่มีรายการ · กด + เพื่อจดรายการแรก')}</p>`; return; }
   if (HV === 'detail') {
     const byD = {}; rows.forEach(e => (byD[e.date] = byD[e.date] || []).push(e));
@@ -1327,10 +1329,15 @@ function nameTaken(v, exceptKey) { const t = String(v).trim().toLowerCase();
   return [...ST.accounts.map(a => [a.k, acct(a.k)]), ...(ST.cards || []).map(c => [c.k, acct(c.k)]), ...ST.pots.filter(p => !p.arch).map(p => ['pot:' + p.id, pn(p)])]
     .some(([k, n]) => k !== exceptKey && String(n).trim().toLowerCase() === t); }
 const TAKEN = () => tl('That name is already used', 'มีชื่อนี้แล้ว');
+// a red line right under the field it is about (the toast stays too, for when the field is off screen)
+function fieldErr(el, msg) { if (!el) return toast(msg); const row = el.closest('.ed, .addrow') || el; row.parentNode.querySelectorAll('.ferr').forEach(x => x.remove());
+  el.classList.add('bad'); const d = document.createElement('div'); d.className = 'ferr'; d.setAttribute('role', 'alert'); d.textContent = msg; row.after(d);
+  el.addEventListener('input', () => { el.classList.remove('bad'); d.remove(); }, { once: true }); el.scrollIntoView({ block: 'center' }); el.focus(); toast(msg); }
+const BLANK = () => tl('Type a name first', 'พิมพ์ชื่อก่อน');
 function monthly(p, have, from) { return p.once && p.once.pay === from ? p.once.v : C.potPlan(p, have, from).amount; }
 const ym = v => `${MN()[+v.slice(5) - 1]} ${v.slice(0, 4)}`;
 // one line saying where a pocket's plan stands
-function potLine(p, have, from) {
+function potLine(p, have, from, over) {
   const x = C.potPlan(p, have, from);
   if (x.status === 'none') return tl('No monthly transfer (optional)', 'ไม่ได้โอนประจำ (ไม่ใส่ก็ได้)');
   if (x.status === 'fixed') return tl(`฿${fm0(x.per)} every month`, `เดือนละ ฿${fm0(x.per)}`);
@@ -1340,6 +1347,7 @@ function potLine(p, have, from) {
   if (x.status === 'open') return `${goal} · ${tl(`done ${ym(x.finish)}`, `ครบ ${ym(x.finish)}`)}`;
   if (x.status === 'late') return `${goal} ${tl(`by ${ym(x.by)}`, `ภายใน ${ym(x.by)}`)} · ${tl(`${x.late} mo late, needs ฿${fm0(x.need)}/mo`, `ช้าไป ${x.late} เดือน ต้องเดือนละ ฿${fm0(x.need)}`)}`;
   const early = x.per > x.need ? tl(` · at ฿${fm0(x.per)}/mo done ${ym(x.finish)}`, ` · โอนเดือนละ ฿${fm0(x.per)} ครบ ${ym(x.finish)}`) : '';
+  if (over) return `${goal} ${tl(`by ${ym(x.by)}`, `ภายใน ${ym(x.by)}`)} · ${tl(`needs ฿${fm0(x.need)}/mo · plan is over the salary`, `ต้องเดือนละ ฿${fm0(x.need)} · แผนยังเกินเงินเดือน`)}`;
   return `${goal} ${tl(`by ${ym(x.by)}`, `ภายใน ${ym(x.by)}`)} · ${tl(`on track (needs ฿${fm0(x.need)}/mo)`, `ทันกำหนด (ต้องเดือนละ ฿${fm0(x.need)})`)}${early}`;
 }
 // ---------- CYCLE PLAN (salary · pockets · bills · categories for one cycle) ----------
@@ -1383,7 +1391,7 @@ function renderCyclePlan() {
       <input class="field${ov.salary != null && ov.salary !== ST.salary ? ' ch' : ''}" id="cpSal" type="number" inputmode="decimal" min="0" step="0.01" value="${v(P.salary)}" aria-label="${tl('Salary this cycle', 'เงินเดือนรอบนี้')}"></div></div>
     <div class="assign" id="cpAssign"></div>
     <div class="sec"><h2><span class="h">${tl('Save to MAKE', 'โอนเก็บ MAKE ต้นรอบ')}</span><span class="num" id="cpPotSum">฿${fm0(sum(P.pots))}</span></h2><div class="ledger">
-      ${pots.map(p => `<div class="ln"><span class="k">${esc(pn(p))}<small>${esc(potLine(p, bal['pot:' + p.id] || 0, start))}</small></span><input class="field" type="number" inputmode="decimal" min="0" step="0.01" data-pp="${esc(p.id)}" value="${P.pots[p.id] ? v(P.pots[p.id]) : ''}" placeholder="0" aria-label="${esc(pn(p))}"></div>`).join('') || `<div class="ln"><span class="k">${tl('No pockets yet', 'ยังไม่มีกอง')}</span></div>`}</div></div>
+      ${pots.map(p => `<div class="ln"><span class="k">${esc(pn(p))}<small>${esc(potLine(p, bal['pot:' + p.id] || 0, start, C.leftToAssign(ST, start) < 0))}</small></span><input class="field" type="number" inputmode="decimal" min="0" step="0.01" data-pp="${esc(p.id)}" value="${P.pots[p.id] ? v(P.pots[p.id]) : ''}" placeholder="0" aria-label="${esc(pn(p))}"></div>`).join('') || `<div class="ln"><span class="k">${tl('No pockets yet', 'ยังไม่มีกอง')}</span></div>`}</div></div>
     <div class="sec"><h2><span class="h">${tl('Monthly bills', 'บิลประจำ')}</span><span class="num">฿${fm0(P.bills)}</span></h2><div class="ledger">
       ${billRows(start)}</div>
       <button type="button" class="btn link" id="cpBills">${tl('Change bills in Settings ›', 'แก้บิลในตั้งค่า ›')}</button></div>
@@ -1526,7 +1534,7 @@ function renderSet() {
     ${p.arch || p.id === 'cashflow' ? '' : potGoalHTML(p, i, bal['pot:' + p.id] || 0)}</div>`).join('') +
     `<div class="addrow"><input id="newPot" placeholder="${tl('New pocket', 'กองใหม่')}" aria-label="${tl('New pocket', 'กองใหม่')}"><button id="addPot">${tl('Add', 'เพิ่ม')}</button></div>`;
   ST.pots.forEach((p, i) => {
-    const n = $('pn' + i); if (n) n.onchange = ev => { const v = ev.target.value.trim(); if (!v || nameTaken(v, 'pot:' + p.id)) { if (v) toast(TAKEN()); ev.target.value = pn(p); return; } p.n = p.th = v; persist(); toast(tl('Renamed. Rename it in MAKE too.', 'เปลี่ยนชื่อแล้ว อย่าลืมแก้ใน MAKE')); };
+    const n = $('pn' + i); if (n) n.onchange = ev => { const v = ev.target.value.trim(); if (!v || nameTaken(v, 'pot:' + p.id)) { ev.target.value = pn(p); fieldErr(ev.target, v ? TAKEN() : BLANK()); return; } p.n = p.th = v; persist(); toast(tl('Renamed. Rename it in MAKE too.', 'เปลี่ยนชื่อแล้ว อย่าลืมแก้ใน MAKE')); };
     $('pa' + i).onclick = () => { const have = bal['pot:' + p.id] || 0;
       if (!p.arch && have !== 0) { const w = $('pw' + i); w.textContent = tl(`Move the ฿${fm(have)} out first`, `ย้ายเงิน ฿${fm(have)} ออกก่อน`); w.hidden = false; return; }
       p.arch = !p.arch; persist(); renderSet(); };
@@ -1543,7 +1551,7 @@ function renderSet() {
     if ($('pbx' + i)) $('pbx' + i).onclick = ev => { const b0 = ev.currentTarget; if (!b0.dataset.armed) { b0.dataset.armed = 1; b0.textContent = tl('Tap again to clear', 'แตะอีกครั้งเพื่อล้าง'); return; } delete p.by; persist(); renderSet(); };
     $('pr' + i).onchange = ev => { if (ev.target.checked) p.repeat = true; else delete p.repeat; persist(); renderSet(); };
   });
-  $('addPot').onclick = () => { const v = $('newPot').value.trim(); if (!v) { toast(tl('Type a name first', 'พิมพ์ชื่อก่อน')); $('newPot').focus(); return; } if (nameTaken(v)) { toast(TAKEN()); return; }
+  $('addPot').onclick = () => { const v = $('newPot').value.trim(); if (!v || nameTaken(v)) { fieldErr($('newPot'), v ? TAKEN() : BLANK()); return; }
     ST.pots.push({ id: 'p' + Date.now(), n: v, th: v, fixed: B(500) }); persist(); toast(tl('Pocket added. Create it in MAKE too.', 'เพิ่มกองแล้ว อย่าลืมสร้างใน MAKE')); renderSet(); };
   renderMoneySettings(bal);
   $('salaryIn').value = ST.salary / 100;
@@ -1611,7 +1619,7 @@ function renderMoneySettings(bal) {
     <span class="num" style="font-size:13px;color:var(--ink-2)">${fm(bal[a.k] || 0)}</span><button class="act" id="aa${i}">${a.arch ? tl('Restore', 'คืน') : tl('Remove', 'ลบ')}</button><span class="warn" id="aw${i}" hidden></span><label style="flex-basis:100%;font-size:13px;color:var(--ink-2);display:flex;gap:6px;align-items:center;min-height:32px"><input type="checkbox" id="ai${i}" ${a.inv || a.k === 'DIME' ? 'checked' : ''} ${a.arch || a.k === 'DIME' ? 'disabled' : ''}>${tl('Investment account. Not counted as money to spend.', 'บัญชีลงทุน ไม่นับเป็นเงินใช้ได้')}</label></div>`).join('') +
     `<div class="addrow"><input id="newAcct" placeholder="${tl('New account', 'บัญชีใหม่')}" aria-label="${tl('New account', 'บัญชีใหม่')}"><button id="addAcct">${tl('Add', 'เพิ่ม')}</button></div>`;
   ST.accounts.forEach((a, i) => {
-    const n = $('an' + i); if (n) n.onchange = ev => { const v = ev.target.value.trim(); if (!v || nameTaken(v, a.k)) { if (v) toast(TAKEN()); ev.target.value = acct(a.k); return; } a.n = v; saved(tl('Renamed. Past entries follow.', 'เปลี่ยนชื่อแล้ว รายการเก่าเปลี่ยนตาม')); };
+    const n = $('an' + i); if (n) n.onchange = ev => { const v = ev.target.value.trim(); if (!v || nameTaken(v, a.k)) { ev.target.value = acct(a.k); fieldErr(ev.target, v ? TAKEN() : BLANK()); return; } a.n = v; saved(tl('Renamed. Past entries follow.', 'เปลี่ยนชื่อแล้ว รายการเก่าเปลี่ยนตาม')); };
     const iv = $('ai' + i); if (iv) iv.onchange = ev => {
       if (ev.target.checked && (a.k === ST.salaryTo || a.k === ST.spendTo)) { ev.target.checked = false; return toast(tl('Salary or spending goes here', 'บัญชีนี้รับเงินเดือนหรือใช้จ่ายอยู่')); }
       if (ev.target.checked && ((ST.bills || []).some(b => b.from === a.k) || ST.cards.some(c => !c.arch && c.from === a.k))) { ev.target.checked = false; return toast(tl('A bill or card is paid from here. Change that first.', 'มีบิลหรือบัตรที่จ่ายจากบัญชีนี้ เปลี่ยนก่อน')); }
@@ -1627,7 +1635,7 @@ function renderMoneySettings(bal) {
       a.arch = !a.arch; saved(a.arch ? tl('Removed. History kept.', 'ลบแล้ว ประวัติยังอยู่') : tl('Restored', 'คืนแล้ว'));
     };
   });
-  $('addAcct').onclick = () => { const v = $('newAcct').value.trim(); if (!v) { toast(tl('Type a name first', 'พิมพ์ชื่อก่อน')); $('newAcct').focus(); return; } if (nameTaken(v)) { toast(TAKEN()); return; }
+  $('addAcct').onclick = () => { const v = $('newAcct').value.trim(); if (!v || nameTaken(v)) { fieldErr($('newAcct'), v ? TAKEN() : BLANK()); return; }
     ST.accounts.push({ k: 'acct:a' + Date.now(), n: v }); saved(tl('Account added', 'เพิ่มบัญชีแล้ว')); };
   // cards
   const today = ST.today;
@@ -1641,7 +1649,7 @@ function renderMoneySettings(bal) {
       <span class="warn" id="kw${i}" hidden></span></div>`; }).join('') +
     `<div class="addrow"><input id="newCard" placeholder="${tl('New card', 'บัตรใหม่')}" aria-label="${tl('New card', 'บัตรใหม่')}"><button id="addCard">${tl('Add', 'เพิ่ม')}</button></div>`;
   ST.cards.forEach((c, i) => {
-    const n = $('kn' + i); if (n) n.onchange = ev => { const v = ev.target.value.trim(); if (!v || nameTaken(v, c.k)) { if (v) toast(TAKEN()); ev.target.value = acct(c.k); return; } c.n = v; saved(); };
+    const n = $('kn' + i); if (n) n.onchange = ev => { const v = ev.target.value.trim(); if (!v || nameTaken(v, c.k)) { ev.target.value = acct(c.k); fieldErr(ev.target, v ? TAKEN() : BLANK()); return; } c.n = v; saved(); };
     $('ka' + i).onclick = () => { const owe = bal[c.k] || 0;
       if (!c.arch && owe !== 0) { const w = $('kw' + i); w.textContent = tl(`Pay off the ฿${fm(owe)} first`, `จ่ายยอด ฿${fm(owe)} ให้หมดก่อน`); w.hidden = false; return; }
       c.arch = !c.arch; saved(c.arch ? tl('Removed. History kept.', 'ลบแล้ว ประวัติยังอยู่') : tl('Restored', 'คืนแล้ว')); };
@@ -1657,7 +1665,7 @@ function renderMoneySettings(bal) {
     $('kc' + i).onchange = days; $('kd' + i).onchange = days;
     $('kf' + i).onchange = ev => { c.from = ev.target.value; saved(); };
   });
-  $('addCard').onclick = () => { const v = $('newCard').value.trim(); if (!v) { toast(tl('Type a name first', 'พิมพ์ชื่อก่อน')); $('newCard').focus(); return; } if (nameTaken(v)) { toast(TAKEN()); return; }
+  $('addCard').onclick = () => { const v = $('newCard').value.trim(); if (!v || nameTaken(v)) { fieldErr($('newCard'), v ? TAKEN() : BLANK()); return; }
     ST.cards.push({ k: 'card:c' + Date.now(), n: v, from: ST.spendTo, start: ST.today, sched: [{ since: '0000-01-01', close: 17, due: 2 }] }); saved(tl('Card added. Set its days below.', 'เพิ่มบัตรแล้ว ตั้งวันสรุปยอดด้านล่าง')); };
   // monthly bills
   ST.bills = ST.bills || [];
@@ -1695,6 +1703,7 @@ function renderMoneySettings(bal) {
       $('bt' + i).onchange = $('bp' + i).onchange = () => {
         const t = sat0($('bt' + i).value), p = sat0($('bp' + i).value);
         if (!(t >= 0) || !(p >= 0)) { toast(tl('Enter 0 or more', 'ใส่ 0 ขึ้นไป')); return; }
+        if (t > 0 && p > t) { fieldErr($('bp' + i), tl('Paid so far is more than the loan total', 'ยอดที่จ่ายไปแล้วมากกว่ายอดผ่อนทั้งหมด')); return; }
         if (t > 0) b.loan = { total: t, paidBefore: p }; else delete b.loan; // an empty total removes the loan
         persist(); toast(tl('Saved', 'บันทึกแล้ว')); line();
       };

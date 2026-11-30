@@ -161,6 +161,7 @@
 
     const today = state.today;
     if (today && e.date > today) warn('future', 'This date is in the future');
+    else if (today && !e.pre && e.date < cycleOf(today, state.payday).start && !editingId) warn('earlier', `This date is in an earlier cycle (${cycleOf(e.date, state.payday).start} to ${cycleOf(e.date, state.payday).end}). It changes that cycle's totals.`);
     if (e.pre && state.startDate && e.date > state.startDate) err('pre', 'Only entries up to the day you started the app can be marked as already in the balances');
 
     // balances without the entry being edited, then with the new version applied
