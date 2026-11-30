@@ -1238,24 +1238,31 @@ function renderPlan() {
   const keep = IN === OUT ? 0 : (ST.bills || []).filter(b => b.from === IN).reduce((s, b) => s + b.amount, 0);
   const billsTotal = (ST.bills || []).filter(b => !C.isPot(b.from)).reduce((s, b) => s + b.amount, 0);
   const rest = SAL - toPots - keep;
+  // where MAKE money leaves from: straight from the salary account, or after it all moves to the spending account first
+  const VIA = ST.makeFrom && ST.makeFrom !== IN && liveAccts().includes(ST.makeFrom) ? ST.makeFrom : IN;
+  $('makeVia').innerHTML = opts([...new Set([IN, OUT, ...liveAccts().filter(k => !C.isInvest(ST, k))])], VIA);
+  $('makeVia').onchange = ev => { if (ev.target.value === IN) delete ST.makeFrom; else ST.makeFrom = ev.target.value; persist(); renderPlan(); };
   { const pv = openPrevCycle(), n = $('planOld'); n.hidden = !(pv && pv.end < pay);
     if (!n.hidden) { n.innerHTML = `${tl(`Close the cycle ${dl(pv.start)} – ${dl(pv.end)} first, so its leftover is not mixed into this salary.`, `ปิดรอบ ${dl(pv.start)} – ${dl(pv.end)} ก่อน เงินที่เหลือจะได้ไม่ปนกับเงินเดือนใหม่`)} <button type="button" class="btn link" id="planOldGo">${tl('Close it ›', 'ไปปิดรอบ ›')}</button>`; $('planOldGo').onclick = () => { go('home'); setTimeout(() => $('endCard').scrollIntoView({ block: 'center' }), 50); }; } }
   $('planSub').textContent = tl(`Cycle from ${dly(pay)} · ฿${fm0(SAL)}`, `รอบเริ่ม ${dly(pay)} · ฿${fm0(SAL)}`);
   $('toMake').textContent = '฿' + fm0(toPots); $('toScb').textContent = '฿' + fm0(rest);
   $('toSpendLbl').textContent = IN === OUT ? tl(`Stays in ${outN}`, `อยู่ใน ${outN}`) : tl(`To ${outN}`, `ไป ${outN}`);
-  $('planHint').textContent = tl(`Transfer in the ${inN} app, then tick each step here.`, `โอนในแอป ${inN} แล้วติ๊กทีละขั้นที่นี่`);
+  $('planHint').textContent = VIA === IN ? tl(`Transfer in the ${inN} app, then tick each step here.`, `โอนในแอป ${inN} แล้วติ๊กทีละขั้นที่นี่`) : tl(`Move it all from ${inN} to ${acct(VIA)} first, then from ${acct(VIA)} into MAKE. Tick each step after you do it.`, `โอนทั้งหมดจาก ${inN} ไป ${acct(VIA)} ก่อน แล้วโอนจาก ${acct(VIA)} เข้า MAKE · ทำแล้วติ๊กทีละขั้น`);
   $('splitBar').innerHTML = `<i style="flex:${toPots};background:var(--marigold)"></i><i style="flex:${Math.max(0, rest)};background:var(--credit)"></i>`;
   const steps = [{ k: 'salary', name: tl(`Salary has arrived in ${inN}`, `เงินเดือนเข้า ${inN} แล้ว`), amt: SAL, entry: { type: 'income', date: when, amount: SAL, to: IN, cat: 'salary', tag: tag('salary') } },
-    ...list.map(({ p, amt }) => ({ k: p.id, name: pn(p), sub: potLine(p, bal['pot:' + p.id] || 0, pay), amt, p,
-      entry: { type: 'transfer', date: when, amount: amt, from: IN, to: 'pot:' + p.id, tag: tag(p.id) } })),
-    ...(IN === OUT ? [] : [{ k: 'scb', name: tl(`Rest to ${outN} for spending`, `ที่เหลือโอนไป ${outN}`), amt: rest,
+    ...(VIA === IN ? [] : [{ k: 'via', name: tl(`Move it all from ${inN} to ${acct(VIA)}`, `โอนทั้งหมดจาก ${inN} ไป ${acct(VIA)}`), amt: SAL - keep,
       sub: keep ? tl(`Keeps ฿${fm0(keep)} in ${inN} for bills paid from it`, `เก็บ ฿${fm0(keep)} ไว้ใน ${inN} สำหรับรายจ่ายที่จ่ายจากบัญชีนี้`) : '',
-      entry: { type: 'transfer', date: when, amount: rest, from: IN, to: OUT, tag: tag('scb') } }])];
+      entry: { type: 'transfer', date: when, amount: SAL - keep, from: IN, to: VIA, tag: tag('via') } }]),
+    ...list.map(({ p, amt }) => ({ k: p.id, name: pn(p), sub: potLine(p, bal['pot:' + p.id] || 0, pay), amt, p,
+      entry: { type: 'transfer', date: when, amount: amt, from: VIA, to: 'pot:' + p.id, tag: tag(p.id) } })),
+    ...(IN === OUT || VIA === OUT ? [] : [{ k: 'scb', name: tl(`Rest to ${outN} for spending`, `ที่เหลือโอนไป ${outN}`), amt: rest,
+      sub: keep ? tl(`Keeps ฿${fm0(keep)} in ${inN} for bills paid from it`, `เก็บ ฿${fm0(keep)} ไว้ใน ${inN} สำหรับรายจ่ายที่จ่ายจากบัญชีนี้`) : '',
+      entry: { type: 'transfer', date: when, amount: rest, from: VIA, to: OUT, tag: tag('scb') } }])];
   const potSteps = steps.filter(s => s.p), allPots = potSteps.length && potSteps.every(s => done(s.k));
   $('makeAll').hidden = !potSteps.length;
   $('makeAll').innerHTML = allPots ? tl(`All ${potSteps.length} pockets done ✓`, `โอนเข้า MAKE ครบ ${potSteps.length} กองแล้ว ✓`) : tl(`I moved ฿${fm0(potSteps.filter(s => !done(s.k)).reduce((t, s) => t + s.amt, 0))} into MAKE: tick all pockets`, `โอนเข้า MAKE ฿${fm0(potSteps.filter(s => !done(s.k)).reduce((t, s) => t + s.amt, 0))} แล้ว · ติ๊กทุกกอง`);
   $('makeAll').disabled = !!allPots;
-  $('makeAll').onclick = () => { if (!done('salary')) { toast(tl('Tick "Salary has arrived" first', 'ติ๊ก "เงินเดือนเข้าแล้ว" ก่อน')); return; } const todo = potSteps.filter(s => !done(s.k));
+  $('makeAll').onclick = () => { if (!done('salary')) { toast(tl('Tick "Salary has arrived" first', 'ติ๊ก "เงินเดือนเข้าแล้ว" ก่อน')); return; } if (steps.some(s => s.k === 'via') && !done('via')) { toast(tl('Tick the move to ' + acct(ST.makeFrom) + ' first', 'ติ๊กโอนไป ' + acct(ST.makeFrom) + ' ก่อน')); return; } const todo = potSteps.filter(s => !done(s.k));
     for (const s of todo) { const v = C.validate(ST, s.entry); if (!v.ok) { toast(tr(v.errors[0].msg)); return; } }
     for (const s of todo) commit(s.entry, { quiet: true });
     toast(tl(`Recorded ${todo.length} pockets`, `จดเข้า ${todo.length} กองแล้ว`)); renderPlan(); };
