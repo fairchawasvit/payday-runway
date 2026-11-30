@@ -423,7 +423,7 @@ function endCard() {
     return { t, rest };
   };
   paint();
-  if (gap) $('endCheck').onclick = () => { RA = sw.from; go('wallet'); setTimeout(() => $('realScb').scrollIntoView({ block: 'center' }), 0); };
+  if (gap) $('endCheck').onclick = () => openAcct(sw.from);
   if (goalPots.length) {
     $('endTopBtn').onclick = () => { endTop.start = start; endTop.open = !topOpen; endCard(); };
     el.querySelectorAll('[data-tp]').forEach(i => { i.oninput = paint; });
@@ -492,7 +492,7 @@ function wallet() {
     const sub = [...billed.map(s => tl(`Bill ฿${fm(s.remaining)} · pay by ${dl(s.due)}`, `บิล ฿${fm(s.remaining)} · จ่ายภายใน ${dl(s.due)}`)),
       tl(`Not billed ฿${fm(openAmt)} · closes ${dl(nx.close)}`, `ยังไม่ออกบิล ฿${fm(openAmt)} · สรุป ${dl(nx.close)}`)].join('<br>');
     return wr('cards', 'i-card', acct(k), sub, fm(cardOwed(k)), cardOwed(k) > 0 ? 'neg' : ''); }).join('');
-  document.querySelectorAll('#s-wallet [data-hf]').forEach(x => x.onclick = () => { HF = x.dataset.hf; go('hist'); });
+  document.querySelectorAll('#s-wallet [data-hf]').forEach(x => x.onclick = () => { if (x.dataset.hf.startsWith('a:')) return openAcct(x.dataset.hf.slice(2)); HF = x.dataset.hf; go('hist'); });
   // loans on bills
   const loans = (ST.bills || []).map(bl => ({ bl, x: C.loanStatus(ST, bl, ST.today) })).filter(o => o.x);
   $('wLoanSec').hidden = !loans.length;
@@ -520,23 +520,53 @@ function wallet() {
   });
 
   // check against the bank app
-  if (!RA || !accts.includes(RA)) RA = accts.includes(ST.spendTo) ? ST.spendTo : accts[0];
-  $('recSel').innerHTML = opts(accts, RA);
-  $('recSel').onchange = () => { RA = $('recSel').value; delete $('realScb').dataset.touched; wallet(); };
-  $('realScb').setAttribute('aria-label', tl(`Balance in the ${acct(RA)} app`, `ยอดในแอป ${acct(RA)}`));
-  const bank = $('realScb'); if (!bank.dataset.touched) bank.value = ((b[RA] || 0) / 100).toFixed(2);
+}
+
+// ---- account statement: where an account's balance came from, one cycle at a time
+let SA = null, SC = null, SOFF = false;
+const deltaFor = (e, k) => C.balances({ opening: {}, entries: [e] })[k] || 0;
+function renderAcct() {
+  const k = SA, cy = SC || cyc(ST.today).start, c = cyc(cy), end = c.end < ST.today ? c.end : ST.today;
+  $('saTitle').textContent = acct(k);
+  const all = C.balances(ST, { asOf: ST.today })[k] || 0;
+  $('saNow').textContent = fmS(all);
+  // cycles with entries for this account, newest first, labelled by dates
+  const starts = [...new Set(ST.entries.filter(e => e.from === k || e.to === k).map(e => cyc(e.date).start).concat(cyc(ST.today).start))].filter(s => s <= ST.today).sort().reverse();
+  $('saCyc').innerHTML = starts.map(s => { const x = cyc(s); return `<button class="chip" aria-pressed="${s === c.start}" data-s="${s}">${dl(x.start)} – ${dl(x.end)}</button>`; }).join('');
+  $('saCyc').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { SC = b.dataset.s; renderAcct(); });
+  const before = C.balances(ST, { asOf: C.addDays(c.start, -1) })[k] || 0;
+  const rows = ST.entries.filter(e => (e.from === k || e.to === k) && e.date >= c.start && e.date <= end).sort((a, z) => a.date < z.date ? -1 : a.date > z.date ? 1 : a.id - z.id);
+  const live = rows.filter(e => !(e.pre || e.off)), off = rows.filter(e => e.pre || e.off);
+  let run = before; const lines = live.map(e => { const d = deltaFor(e, k); run += d; return { e, d, run }; });
+  const ln = (e, d, run) => `<div class="sl"><span class="sd">${dl(e.date)}</span><span class="sn">${esc(label(e))}</span><span class="sv"><b class="num ${d >= 0 ? 'pos' : ''}">${d >= 0 ? '+' : '−'}${fm(Math.abs(d))}</b>${run === null ? '' : `<small class="num">${tl('bal', 'คงเหลือ')} ${fm(run)}</small>`}</span></div>`;
+  const inS = lines.filter(x => x.d > 0).reduce((t, x) => t + x.d, 0), outS = lines.filter(x => x.d < 0).reduce((t, x) => t - x.d, 0);
+  $('saSum').innerHTML = `<div class="ln"><span class="k">${tl('Start of cycle', 'ยอดต้นรอบ')} ${dl(c.start)}</span><span class="num">${fm(before)}</span></div>
+    <div class="ln"><span class="k">${tl('In', 'เข้า')}</span><span class="num pos">+${fm(inS)}</span></div>
+    <div class="ln"><span class="k">${tl('Out', 'ออก')}</span><span class="num">−${fm(outS)}</span></div>
+    <div class="ln"><span class="k"><b>${end === ST.today ? tl('Now', 'ตอนนี้') : tl('End of cycle', 'ยอดสิ้นรอบ') + ' ' + dl(end)}</b></span><b class="num">${fm(run)}</b></div>`;
+  $('saList').innerHTML = (lines.length ? lines.slice().reverse().map(x => ln(x.e, x.d, x.run)).join('') : `<p class="hint" style="padding:12px 0">${tl('Nothing moved in this account this cycle.', 'รอบนี้ไม่มีเงินเข้าออกบัญชีนี้')}</p>`)
+    + (off.length ? `<button type="button" class="offg" id="saOff">${tl(`Paid outside the app · balance not changed (${off.length})`, `จ่ายนอกแอป · ไม่กระทบยอด (${off.length})`)} ${SOFF ? '▴' : '▾'}</button>` + (SOFF ? `<div class="offl">${off.map(e => ln(e, -e.amount, null)).join('')}</div>` : '') : '');
+  if ($('saOff')) $('saOff').onclick = () => { SOFF = !SOFF; renderAcct(); };
+  // last bank check
+  const ck = (ST.checks || {})[k];
+  $('saCheck').innerHTML = ck ? tl(`Last checked with the bank ${dl(ck.date)}: ฿${fm(ck.bal)}`, `เช็กกับธนาคารล่าสุด ${dl(ck.date)} ยอด ฿${fm(ck.bal)}`) + (all !== ck.bal ? `<br>${tl('Changed since then', 'ยอดเปลี่ยนหลังเช็ก')} <b class="num">${all > ck.bal ? '+' : '−'}${fm(Math.abs(all - ck.bal))}</b>` : `<br>${tl('No change since then', 'ยอดไม่เปลี่ยนหลังเช็ก')}`) : tl('Not checked with the bank yet', 'ยังไม่เคยเช็กกับธนาคาร');
+  RA = k; const bank = $('realScb'); if (!bank.dataset.touched) bank.value = (all / 100).toFixed(2);
+  bank.setAttribute('aria-label', tl(`Balance in the ${acct(k)} app`, `ยอดในแอป ${acct(k)}`));
   reconcile();
 }
+function openAcct(k) { SA = k; SC = null; SOFF = false; delete $('realScb').dataset.touched; go('acct'); }
+$('saBack').onclick = () => go('wallet');
 function reconcile() {
   const book = C.balances(ST, { asOf: ST.today })[RA] || 0, real = C.toSatang($('realScb').value);
   if (Number.isNaN(real)) { $('diff').textContent = '—'; $('diffNote').textContent = tl(`Type the balance from the ${acct(RA)} app`, `ใส่ยอดจากแอป ${acct(RA)}`); $('adjBtn').hidden = true; return; }
   const diff = real - book, ok = diff === 0;
   $('diff').textContent = ok ? tl('Match', 'ตรง') : (diff > 0 ? '+' : '−') + fm(Math.abs(diff)); $('diff').className = 'num ' + (ok ? 'pos' : 'neg');
   $('diffNote').textContent = ok ? tl('Matches what you recorded', 'ตรงกับที่จดไว้') : tl(`Recorded ${fmS(book)} · look for a missed entry`, `ที่จดไว้ ${fmS(book)} · ลองหารายการที่ลืมจด`);
-  $('adjBtn').hidden = ok;
+  $('adjBtn').hidden = ok; $('okBtn').hidden = !ok;
+  $('okBtn').onclick = () => { ST.checks = { ...(ST.checks || {}), [RA]: { date: ST.today, bal: book } }; persist(); toast(tl('Checked: matches the bank', 'เช็กแล้ว ตรงกับธนาคาร')); renderAcct(); };
   $('adjBtn').onclick = () => {
     const e = diff < 0 ? { type: 'expense', date: ST.today, amount: -diff, from: RA, cat: 'other', note: tl('Bank adjustment', 'ปรับยอดธนาคาร') } : { type: 'income', date: ST.today, amount: diff, to: RA, cat: 'other-in', note: tl('Bank adjustment', 'ปรับยอดธนาคาร') };
-    if (attempt(e, { msg: tl('Adjustment recorded', 'บันทึกการปรับยอดแล้ว') })) { delete $('realScb').dataset.touched; wallet(); }
+    if (attempt(e, { msg: tl('Adjustment recorded', 'บันทึกการปรับยอดแล้ว') })) { ST.checks = { ...(ST.checks || {}), [RA]: { date: ST.today, bal: real } }; persist(); delete $('realScb').dataset.touched; go('acct'); }
   };
 }
 $('realScb').oninput = () => { $('realScb').dataset.touched = 1; reconcile(); };
@@ -964,7 +994,7 @@ $('helpSheet').onclick = ev => { if (ev.target === $('helpSheet')) $('helpSheet'
 $('hsMore').onclick = () => { $('helpSheet').hidden = true; go('set'); openFold('How to use');
   const d = document.querySelector(`#helpList [data-topic="${helpKey}"]`); if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ block: 'start' }), 0); } };
 // "?" next to the headings people ask about
-[['.runway', 'safe', true], ['#wCardSec > h2', 'card'], ['#s-wallet .sec:has(#pots) > h2', 'pockets'], ['#s-wallet .sec:has(#realScb) > h2', 'fix'], ['#s-plan .top', 'payday'], ['#s-add .top', 'log']]
+[['.runway', 'safe', true], ['#wCardSec > h2', 'card'], ['#s-wallet .sec:has(#pots) > h2', 'pockets'], ['#s-acct .sec:has(#realScb) > h2', 'fix'], ['#s-plan .top', 'payday'], ['#s-add .top', 'log']]
   .forEach(([sel, k, corner]) => { const el = document.querySelector(sel); if (!el) return;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'qbtn'; b.textContent = '?'; b.dataset.help = k;
     b.setAttribute('aria-label', L === 'th' ? 'วิธีใช้' : 'Help'); b.onclick = ev => { ev.stopPropagation(); openHelp(k); };
@@ -1706,11 +1736,11 @@ function applyText() {
   $('langLbl').textContent = L === 'en' ? 'ไทย' : 'EN';
 }
 let cur = 'home';
-function render(s = cur) { cur = s; applyText(); ({ home, wallet, add: renderAdd, plan: renderPlan, sum: renderSum, set: renderSet, hist: renderHist, setup: renderSetup })[s](); }
+function render(s = cur) { cur = s; applyText(); ({ home, wallet, acct: renderAcct, add: renderAdd, plan: renderPlan, sum: renderSum, set: renderSet, hist: renderHist, setup: renderSetup })[s](); }
 function go(s) {
-  ['home', 'wallet', 'sum', 'add', 'plan', 'set', 'hist', 'setup'].forEach(x => $('s-' + x).hidden = x !== s);
+  ['home', 'wallet', 'acct', 'sum', 'add', 'plan', 'set', 'hist', 'setup'].forEach(x => $('s-' + x).hidden = x !== s);
   document.querySelector('nav.bar').hidden = s === 'setup';
-  document.querySelectorAll('nav.bar button').forEach(b => b.dataset.go === (s === 'sum' ? 'hist' : s === 'plan' ? 'wallet' : s) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('nav.bar button').forEach(b => b.dataset.go === (s === 'sum' ? 'hist' : s === 'plan' || s === 'acct' ? 'wallet' : s) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   if (s !== 'add' && F.editingId) F = blankForm();
   if (s !== 'add') { F.full = false; PAD = false; $('qSheet').hidden = true; closeDetails(); } // a half-written entry is kept for when you come back
   $('helpSheet').hidden = true;
