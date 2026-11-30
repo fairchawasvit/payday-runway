@@ -324,6 +324,17 @@
   }
 
   // ---------- safe to spend ----------
+  // card spends paid by a pocket (potPay): what each pocket still has to move back to the account that pays the card
+  function potBack(state, asOf) {
+    const owe = {};
+    for (const e of state.entries) {
+      if (asOf && e.date > asOf) continue;
+      if (e.type === 'expense' && e.potPay && isCard(e.from)) owe[e.potPay] = (owe[e.potPay] || 0) + e.amount;
+      else if (e.type === 'transfer' && e.back && isPot(e.from)) owe[e.from.slice(4)] = (owe[e.from.slice(4)] || 0) - e.amount;
+    }
+    for (const k of Object.keys(owe)) if (owe[k] <= 0) delete owe[k];
+    return owe;
+  }
   function safeToSpend(state, asOf) {
     const b = balances(state, { asOf });
     let liquid = 0;
@@ -340,7 +351,8 @@
       people[k.slice(7)] = v;
       if (v < 0) iOwe += -v; else owedToMe += v;
     }
-    const safe = liquid - card - iOwe - reserved;
+    const fromPots = Object.values(potBack(state, asOf)).reduce((a, v) => a + v, 0); // card spends a pocket will pay back
+    const safe = liquid - card - iOwe - reserved + fromPots;
     const cyc = cycleOf(asOf, state.payday);
     const daysLeft = daysBetween(asOf, cyc.end) + 1; // today counts
     return { liquid, card, cardBilled, cardOpen, iOwe, owedToMe, people, reserved, bills, safe, perDay: Math.floor(safe / daysLeft), daysLeft, cycle: cyc, balances: b };
@@ -441,7 +453,7 @@
   function catSpend(state, from, to) {
     const by = {};
     for (const e of state.entries) {
-      if (e.type !== 'expense' || e.bill || /^plan:.*:mom-bills/.test(e.tag || '') || isPot(e.from) || e.date < from || e.date > to) continue;
+      if (e.type !== 'expense' || e.bill || e.potPay || /^plan:.*:mom-bills/.test(e.tag || '') || isPot(e.from) || e.date < from || e.date > to) continue;
       by[e.cat] = (by[e.cat] || 0) + myShare(e);
     }
     return by;
@@ -454,7 +466,7 @@
     const cats = ids.map(id => { const budget = plan.cats[id] || 0, spent = by[id] || 0; return { id, budget, spent, left: budget - spent, over: spent > budget }; });
     const left = plan.salary + extraIncome(state, cycle) - sum(plan.pots) - plan.bills - sum(by);
     const cashflow = balances(state, { asOf })['pot:cashflow'] || 0;
-    const drewCashflow = state.entries.reduce((a, e) => a + (e.type === 'transfer' && !e.pre && e.from === 'pot:cashflow' && e.date >= cycle.start && e.date <= asOf ? e.amount : 0), 0);
+    const drewCashflow = state.entries.reduce((a, e) => a + (e.type === 'transfer' && !e.pre && !e.back && e.from === 'pot:cashflow' && e.date >= cycle.start && e.date <= asOf ? e.amount : 0), 0);
     const belowFloor = (state.cfFloor || 0) > 0 && cashflow < state.cfFloor;
     const overStreak = {}, alive = new Set(ids);
     let start = cycle.start;
@@ -465,7 +477,10 @@
       }
       start = prev.start;
     }
-    return { cycle, left, cats, drewCashflow, cashflow, belowFloor, overStreak };
+    const gotSal = state.entries.reduce((t, e) => t + (e.type === 'income' && e.cat === 'salary' && !e.pre && e.date >= cycle.start && e.date <= cycle.end ? e.amount : 0), 0);
+    const overview = { salary: gotSal || plan.salary, salaryIn: gotSal > 0, extra: extraIncome(state, cycle), drew: drewCashflow, pots: sum(plan.pots), bills: plan.bills, spend: sum(by) };
+    overview.inTotal = overview.salary + overview.extra + overview.drew; overview.outTotal = overview.pots + overview.bills + overview.spend; overview.left = overview.inTotal - overview.outTotal;
+    return { overview, cycle, left, cats, drewCashflow, cashflow, belowFloor, overStreak };
   }
 
   // end-of-cycle sweep: what is really free in the spending account once its cards are paid, vs what the categories still think is left
@@ -480,12 +495,13 @@
     const cycle = cycleOf(asOf, state.payday), early = addDays(cycle.end, -4);
     const reserved = billStatus(state, asOf).reduce((a, b) => a + (b.from === from ? b.reserve : 0), 0);
     const nextSalary = state.entries.reduce((a, e) => a + (e.type === 'income' && e.cat === 'salary' && e.to === from && e.date >= early && e.date <= asOf ? e.amount : 0), 0);
-    const amount = Math.max(0, (bal[from] || 0) - owed - reserved - nextSalary);
+    const back = Object.values(potBack(state, asOf)).reduce((a, v) => a + v, 0); // pockets will refill this much before the card is paid
+    const amount = Math.max(0, (bal[from] || 0) - Math.max(0, owed - back) - reserved - nextSalary);
     const fromCats = cycleStatus(state, asOf).cats.reduce((a, c) => a + Math.max(0, c.left), 0);
     return { amount, fromCats, gap: amount - fromCats, from };
   }
 
-  root.LedgerCore = { salaryProgress, sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
+  root.LedgerCore = { potBack, salaryProgress, sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
     balances, validate, statements, spending, safeToSpend,
     personHistory, shareStatus, myShare, sharesTotal, isPot, isPerson, isAsset, isAcct, isCard, isLiquid, isInvest, isSpendable, ASSETS, LIQUID };
   if (typeof module !== 'undefined') module.exports = root.LedgerCore;

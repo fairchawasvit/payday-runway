@@ -714,6 +714,8 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
     <div class="endcard" id="endCard" hidden></div>
 
+    <div class="sec" id="ovCard" hidden></div>
+
     <div class="sec" id="catSec" hidden>
       <h2><span class="h" data-en="Categories" data-th="หมวด">Categories</span><span id="catLeft"></span></h2>
       <p class="hint" id="catPartial" hidden style="margin:-4px 0 8px"></p>
@@ -814,7 +816,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     <div class="seg seg3" id="etype" role="group" aria-label="Entry type"></div>
     <div id="quick" hidden>
       <div class="qamt"><div class="qv num"><small>฿</small><span id="qv">0</span></div><p class="after" id="qAfter"></p></div>
-      <div class="qmeta"><button type="button" id="qFrom"></button><button type="button" id="qTo" hidden></button><button type="button" id="qDate"></button><button type="button" id="qMore"></button></div>
+      <div class="qmeta"><button type="button" id="qFrom"></button><button type="button" id="qTo" hidden></button><button type="button" id="qDate"></button><button type="button" id="qMore"></button><button type="button" id="qPotPay" hidden></button></div>
       <p class="qhint" id="qHint"></p>
       <div class="qcats" id="qCats"></div>
       <div class="padsheet" id="qSheetPad"><div class="qpad" id="qPad"></div><button type="button" class="btn padok" data-en="Done" data-th="เสร็จ">Done</button></div>
@@ -830,6 +832,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     <p class="msg warn" id="preNote" hidden style="background:var(--credit-tint)"></p>
     <div class="group" id="gBill" hidden><span data-en="Monthly bill? (left to pay this cycle)" data-th="เป็นรายจ่ายประจำไหม? (ยอดที่ยังต้องจ่ายรอบนี้)">Monthly bill?</span><div class="chips" id="billChips"></div></div>
     <div class="group" id="gFrom"><span data-en="Paid with" data-th="จ่ายด้วย">Paid with</span><div class="chips" id="srcs"></div></div>
+    <div class="group" id="gPotPay" hidden><span data-en="Is this money from a pocket?" data-th="เงินนี้มาจากกองไหม?">Is this money from a pocket?</span><div class="chips" id="potPayChips"></div><p class="hint" id="potPayHint" hidden></p></div>
     <div class="group" id="gPot" hidden><span data-en="Which pocket (balance shown)" data-th="กองไหน (ยอดคงเหลือ)">Which pocket</span><div class="chips" id="potChips"></div></div>
     <div class="group" id="gCat"><span data-en="Category" data-th="หมวด">Category</span><div class="chips" id="cats"></div></div>
     <details class="more" id="moreBox"><summary><span data-en="More details" data-th="รายละเอียดเพิ่มเติม">More details</span> <small id="moreHint" data-en="place · friends · note" data-th="ร้าน · ออกให้เพื่อน · โน้ต">place · friends · note</small></summary>

@@ -310,10 +310,12 @@ function home() {
     (r.cardOpen ? row(tl('Cards, not billed yet', 'บัตร ยังไม่สรุปยอด'), '−' + fm(r.cardOpen), 'neg', openSt.map(s => tl(`${esc(acct(s.card))} closes ${dl(s.close)}, due ${dl(s.due)}`, `${esc(acct(s.card))} สรุปยอด ${dl(s.close)} จ่าย ${dl(s.due)}`)).join(' · ')) : '') +
     (r.reserved ? row(tl('Set aside for monthly bills', 'กันไว้จ่ายรายจ่ายประจำ'), '−' + fm(r.reserved), 'neg', billsLeft.map(x => `${esc(billName(x))} ${fm0(x.reserve)}`).join(' · ')) : '') +
     (r.iOwe ? row(tl('You owe', 'ค้างจ่าย'), '−' + fm(r.iOwe), 'neg', Object.entries(r.people).filter(([, v]) => v < 0).map(([k, v]) => `${esc(person(k))} ${fm0(-v)}`).join(' · ')) : '') +
+    (() => { const pb = C.potBack(ST, ST.today), t = Object.values(pb).reduce((a, v) => a + v, 0); return t ? row(tl('Card spends a pocket pays back', 'บัตรที่กองจะโอนคืน'), '+' + fm(t), '', Object.entries(pb).map(([k, v]) => `${esc(pn(potOf(k) || { n: k }))} ${fm0(v)}`).join(' · ')) : ''; })() +
     `<div class="ln sum"><span class="k">${tl('Safe to spend', 'ใช้ได้จริง')}</span><span class="num">${fm(r.safe)}</span></div>`;
 
   // category bars from the cycle plan
   const cs = C.cycleStatus(ST, ST.today);
+  overviewCard(cs);
   homeCats(cs);
   endCard();
 
@@ -330,13 +332,23 @@ function home() {
       sub: tl(`฿${fm(s.remaining)} · pay from ${acct(src)}`, `฿${fm(s.remaining)} · จ่ายจาก ${acct(src)}`), btn: tl('Mark paid', 'จ่ายแล้ว'),
       fn: () => attempt({ type: 'transfer', date: ST.today, amount: s.remaining, from: src, to: s.card }, { msg: tl('Card bill recorded as paid', 'บันทึกจ่ายบิลบัตรแล้ว') }) && home() });
   });
-  r.bills.filter(x => x.left > 0).forEach(x => T.push({ id: 'bill', ico: 'i-bolt',
-    t: tl(`${billName(x)} not paid yet this cycle`, `${billName(x)} ยังไม่จ่ายรอบนี้`) + (x.paidUntil ? tl(` (paid ahead ran out ${ymL(x.paidUntil)})`, ` (จ่ายล่วงหน้าหมดแล้ว ${ymL(x.paidUntil)})`) : ''),
+  r.bills.filter(x => x.left > 0).forEach(x => { const due = billDue(x), soon = due && ST.today < due;
+    if (due && C.daysBetween(ST.today, due) > 2) return; // a bill with a debit day is quiet until 2 days before
+    T.push({ id: 'bill', ico: 'i-bolt',
+    t: due ? (soon ? tl(`${dl(due)}: ${acct(x.from)} takes ${billName(x)} ฿${fm0(x.left)} · have the money ready`, `${dl(due)} ${acct(x.from)} ตัด ${billName(x)} ฿${fm0(x.left)} · เตรียมเงินไว้`)
+        : tl(`${acct(x.from)} took ${billName(x)} ฿${fm0(x.left)}? Record it`, `${acct(x.from)} ตัด ${billName(x)} ฿${fm0(x.left)} แล้วไหม?`))
+      : tl(`${billName(x)} not paid yet this cycle`, `${billName(x)} ยังไม่จ่ายรอบนี้`) + (x.paidUntil ? tl(` (paid ahead ran out ${ymL(x.paidUntil)})`, ` (จ่ายล่วงหน้าหมดแล้ว ${ymL(x.paidUntil)})`) : ''),
     sub: x.reserve ? tl(`฿${fm(x.left)} set aside`, `กันเงินไว้แล้ว ฿${fm(x.left)}`) : tl(`฿${fm(x.left)} from its pocket`, `฿${fm(x.left)} จ่ายจากกอง`), btn: tl('Paid now', 'จ่ายแล้ว · หักเงิน'),
     fn: () => payBill(x),
     btn2: tl('Paid before the app', 'จ่ายก่อนใช้แอป'),
     fn2: () => attempt({ type: 'expense', date: ST.today, amount: x.left, from: x.from, cat: x.cat, bill: x.id, off: true },
-      { msg: tl(`${billName(x)} marked paid. No money moved. Undo in History.`, `${billName(x)} จ่ายแล้ว ไม่หักเงินในบัญชี ยกเลิกได้ในประวัติ`) }) && home() }));
+      { msg: tl(`${billName(x)} marked paid. No money moved. Undo in History.`, `${billName(x)} จ่ายแล้ว ไม่หักเงินในบัญชี ยกเลิกได้ในประวัติ`) }) && home() }); });
+  // card spends a pocket paid for: move that money back from MAKE before the card is paid
+  Object.entries(C.potBack(ST, ST.today)).forEach(([id, amt]) => { const p = potOf(id), ch = ST.entries.filter(e => e.type === 'expense' && e.potPay === id && C.isCard(e.from)).sort((a, z) => z.date.localeCompare(a.date));
+    const card = ch[0] && ch[0].from, payer = (card && cardFrom(card)) || ST.spendTo, due = card ? C.cardStatementOf(ST, card, ch[0].date).due : '';
+    T.unshift({ id: 'back', ico: 'i-pig', t: tl(`Move back ฿${fm0(amt)} from MAKE → ${acct(payer)} (${p ? pn(p) : id})`, `โอนคืน ฿${fm0(amt)} จาก MAKE → ${acct(payer)} (${p ? pn(p) : id})`),
+      sub: due ? tl(`The card was used for it · before paying the card on ${dl(due)}`, `ใช้บัตรจ่ายไปแล้ว · โอนก่อนจ่ายบัตร ${dl(due)}`) : '', btn: tl('Record', 'จด'),
+      fn: () => { F = { ...blankForm(), type: 'transfer', tFrom: 'pot:' + id, tTo: payer, amount: (amt / 100).toFixed(2), payBack: true }; go('add'); } }); });
   liveAccts().filter(k => (b[k] || 0) < 0).forEach(k => T.unshift({ id: 'neg', cls: 'danger', ico: 'i-bell',
     t: tl(`${acct(k)} is −฿${fm(-b[k])}: the app no longer matches your bank`, `${acct(k)} ติดลบ −฿${fm(-b[k])} · ตัวเลขในแอปไม่ตรงกับธนาคาร`),
     sub: tl('A starting balance is off, or an income/transfer is missing', 'ยอดตอนเริ่มใช้ไม่ตรง หรือลืมจดเงินเข้า/การโอน'), btn: tl('Fix', 'แก้ยอด'),
@@ -384,6 +396,10 @@ function home() {
 }
 // end-of-cycle card: last 2 days of a cycle, or the first 5 days of the next, until the leftover is moved (or dismissed when there is none)
 // a transfer you recorded yourself with + (no plan tag) counts as that plan step, so the plan never asks for it twice
+// the date in this cycle the bank takes a bill with a debit day (day 31 becomes the month's last day)
+function billDue(x) { if (!x.day) return ''; const c = cyc(ST.today);
+  const on = ym => { const [y, m] = ym.split('-').map(Number), last = new Date(y, m, 0).getDate(); return `${ym}-${String(Math.min(x.day, last)).padStart(2, '0')}`; };
+  let d = on(c.start.slice(0, 7)); if (d < c.start) d = on(C.addMonths(c.start.slice(0, 7), 1)); return d <= c.end ? d : ''; }
 function payBill(x) { const amount = ((x.left || x.amount) / 100).toFixed(2);
   F = x.to ? { ...blankForm(), type: 'transfer', bill: x.id, tFrom: x.from, tTo: x.to, amount }
     : { ...blankForm(), type: 'expense', bill: x.id, cat: x.cat, amount, ...(C.isPot(x.from) ? { from: 'POT', pot: x.from.slice(4) } : { from: x.from }) };
@@ -434,10 +450,11 @@ function endCard() {
   const partial = !!ST.startDate && ST.startDate > tgt.cycle.start;
   const gap = !partial && Math.abs(sw.gap) > 1000;
   // optional: send part of the leftover to goal pockets instead of Cash flow
-  const goalPots = ST.pots.filter(p => !p.arch && p.goal && p.id !== 'cashflow'), balAll = C.balances(ST, { asOf: tgt.asOf });
-  const topOpen = endTop.start === start && endTop.open;
+  const goalPots = ST.pots.filter(p => !p.arch && p.id !== 'cashflow'), balAll = C.balances(ST, { asOf: tgt.asOf });
+  const xtra = Math.min(sw.amount, C.extraIncome(ST, tgt.cycle));
+  const topOpen = endTop.start === start ? !!endTop.open : xtra > 0;
   const topRows = goalPots.map(p => { const have = balAll['pot:' + p.id] || 0;
-    return `<div class="tprow"><label for="tp_${esc(p.id)}">${esc(pn(p))}<small>${tl(`Has ฿${fm0(have)} / goal ฿${fm0(p.goal)}`, `มีแล้ว ฿${fm0(have)} / เป้า ฿${fm0(p.goal)}`)}</small></label>`
+    return `<div class="tprow"><label for="tp_${esc(p.id)}">${esc(pn(p))}<small>${p.goal ? tl(`Has ฿${fm0(have)} / goal ฿${fm0(p.goal)}`, `มีแล้ว ฿${fm0(have)} / เป้า ฿${fm0(p.goal)}`) : tl(`Has ฿${fm0(have)}`, `มีแล้ว ฿${fm0(have)}`)}</small></label>`
       + `<input class="field" id="tp_${esc(p.id)}" data-tp="${esc(p.id)}" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" value="${esc((endTop.v || {})[p.id] || '')}"></div>`; }).join('');
   el.innerHTML = `<div class="lbl">${tl('Left this cycle', 'รอบนี้เหลือ')} · ${esc(sub)}</div>`
     + `<div class="amt num"><small>฿</small>${fm(sw.amount)}</div>`
@@ -447,15 +464,16 @@ function endCard() {
     + (partial ? `<p class="from">${tl(`You started the app on ${dl(ST.startDate)}, part-way through this cycle, so this comes from your account balance, not your categories.`, `เริ่มใช้แอปวันที่ ${dl(ST.startDate)} กลางรอบ ยอดนี้จึงคิดจากเงินในบัญชีจริง ไม่ได้คิดจากหมวด`)}</p>` : '')
     + (!partial && cats.length ? `<p class="from">${tl('From categories: ', 'มาจากหมวด: ')}${cats.map(c => `${esc(cn(c.id))} ${c.left < 0 ? '−' : '+'}${fm0(Math.abs(c.left))}`).join(' · ')}</p>` : '')
     + (gap ? `<div class="gapln"><span>${tl(`Differs from your records by ฿${fm0(Math.abs(sw.gap))}`, `ต่างจากที่จด ฿${fm0(Math.abs(sw.gap))}`)}</span><button type="button" id="endCheck">${tl('Check balance', 'เช็กยอด')}</button></div>` : '')
-    + (goalPots.length ? `<button type="button" class="toptoggle" id="endTopBtn" aria-expanded="${topOpen}" aria-controls="endTopBox">${topOpen ? tl('Hide goal pockets', 'ซ่อนกองเป้า') : tl('Top up a goal pocket', 'เติมกองเป้า')}</button>`
-      + `<div class="topbox" id="endTopBox" ${topOpen ? '' : 'hidden'}>${topRows}<p class="toperr" id="endTopErr" role="alert" hidden>${tl('Top-ups are more than what is left. Lower an amount.', 'เติมรวมมากกว่าเงินที่เหลือ ลดยอดลงหน่อย')}</p></div>` : '')
+    + (xtra > 0 ? `<p class="from"><b>${tl(`This cycle had extra money ฿${fm0(xtra)} · put it in a pocket?`, `รอบนี้มีเงินพิเศษ ฿${fm0(xtra)} · จะแบ่งเข้ากองไหม?`)}</b></p>` : '')
+    + (goalPots.length ? `<button type="button" class="toptoggle" id="endTopBtn" aria-expanded="${topOpen}" aria-controls="endTopBox">${topOpen ? tl('Hide pockets', 'ซ่อนกอง') : tl('Put some in a pocket', 'แบ่งเข้ากอง')}</button>`
+      + `<div class="topbox" id="endTopBox" ${topOpen ? '' : 'hidden'}>${topRows}<p class="toperr" id="endTopErr" role="alert" hidden>${tl('More than what is left. Lower an amount.', 'แบ่งรวมมากกว่าเงินที่เหลือ ลดยอดลงหน่อย')}</p></div>` : '')
     + `<button type="button" class="btn" id="endGo"></button>`
     + `<button type="button" class="btn quiet" id="endSkip">${tl('Skip: leave the money where it is', 'ข้าม · ไม่โอน เงินอยู่ที่เดิม')}</button>`;
   const tops = () => goalPots.map(p => { const i = el.querySelector(`[data-tp="${p.id}"]`), v = i && i.value.trim() !== '' ? C.toSatang(i.value) : 0; return { p, v: Number.isFinite(v) && v > 0 ? v : 0, raw: i ? i.value : '' }; });
   const paint = () => {
     const t = tops(), sum = t.reduce((s, x) => s + x.v, 0), rest = sw.amount - sum, bad = rest < 0;
     endTop.start = start; endTop.v = Object.fromEntries(t.map(x => [x.p.id, x.raw]));
-    $('endArrow').textContent = sum > 0 ? tl(`฿${fm(Math.max(0, rest))} to Cash flow · ฿${fm(sum)} to goal pockets`, `฿${fm(Math.max(0, rest))} เข้า Cash flow · ฿${fm(sum)} เข้ากองเป้า`) : tl('Move it to Cash flow in one go', 'โอนเข้า Cash flow ทีเดียว');
+    $('endArrow').textContent = sum > 0 ? tl(`฿${fm(Math.max(0, rest))} to Cash flow · ฿${fm(sum)} to pockets`, `฿${fm(Math.max(0, rest))} เข้า Cash flow · ฿${fm(sum)} เข้ากอง`) : tl('Move it to Cash flow in one go', 'โอนเข้า Cash flow ทีเดียว');
     $('endGo').textContent = tl(`Move ฿${fm(sw.amount)} · plan the new cycle`, `โอน ฿${fm(sw.amount)} · เริ่มแผนรอบใหม่`);
     $('endGo').disabled = bad; if ($('endTopErr')) $('endTopErr').hidden = !bad;
     return { t, rest };
@@ -480,6 +498,19 @@ function endCard() {
 }
 let endTop = {}; // the goal-pocket top-up form on the end-of-cycle card: { start, open, v: { potId: text } }
 // one bar per category: grey toward the budget, marigold when nearly used, hatched red past it
+// the whole cycle at a glance: categories may be over, what matters is received vs used
+function overviewCard(cs) {
+  const o = cs.overview, el = $('ovCard'); el.hidden = !ST.setupDone; if (el.hidden) return;
+  const row = (k, v, sub = '') => `<div class="ln"><span class="k">${k}${sub ? `<small>${sub}</small>` : ''}</span><span class="num">${fm0(v)}</span></div>`;
+  const cf = cs.cashflow, short = o.left < 0, pull = short ? Math.min(-o.left, cf) : 0;
+  el.innerHTML = `<h2><span class="h">${tl('This cycle overall', 'ภาพรวมรอบนี้')}</span></h2><div class="ledger">`
+    + row(tl('Received', 'ได้รับ'), o.inTotal, [o.salaryIn ? tl(`salary ${fm0(o.salary)}`, `เงินเดือน ${fm0(o.salary)}`) : tl(`salary ${fm0(o.salary)} (not in yet)`, `เงินเดือน ${fm0(o.salary)} (ยังไม่เข้า)`), o.extra ? tl(`extra ${fm0(o.extra)}`, `เงินพิเศษ ${fm0(o.extra)}`) : '', o.drew ? tl(`from Cash flow ${fm0(o.drew)}`, `ดึงจาก Cash flow ${fm0(o.drew)}`) : ''].filter(Boolean).join(' · '))
+    + row(tl('Spent', 'ใช้จ่าย'), o.spend + o.bills, tl(`categories ${fm0(o.spend)} · bills ${fm0(o.bills)}`, `หมวด ${fm0(o.spend)} · บิล ${fm0(o.bills)}`))
+    + row(tl('Saved to pockets', 'เก็บเข้ากอง'), o.pots)
+    + `<div class="ln sum"><span class="k">${short ? tl('Short', 'ขาด') : tl('Left', 'เหลือ')}</span><span class="num${short ? ' neg' : ''}">${short ? '−' : ''}${fm0(Math.abs(o.left))}</span></div></div>`
+    + (pull > 0 ? `<button type="button" class="btn" id="ovPull">${tl(`Take ฿${fm0(pull)} from Cash flow`, `ดึงจาก Cash flow ฿${fm0(pull)}`)}</button>` : '');
+  if ($('ovPull')) $('ovPull').onclick = () => { F = { ...blankForm(), type: 'transfer', tFrom: 'pot:cashflow', tTo: ST.spendTo, amount: (pull / 100).toFixed(2) }; go('add'); };
+}
 function homeCats(cs) {
   const rows = cs.cats.filter(c => c.budget > 0 || c.spent > 0);
   $('catSec').hidden = !rows.length;
@@ -495,13 +526,8 @@ function homeCats(cs) {
     const over = c.spent - c.budget, ov = c.over, low = !ov && c.budget > 0 && c.left / c.budget < 0.15;
     const bar = ov ? `<div class="hbar over"><div class="tr" style="flex:${c.budget}"><i style="width:100%"></i></div><div class="ov" style="flex:${over}"></div><span class="tick" style="left:${(c.budget / c.spent * 100).toFixed(1)}%"></span></div>`
       : `<div class="hbar${low ? ' low' : ''}"><div class="tr"><i style="width:${(c.spent / c.budget * 100).toFixed(1)}%"></i></div></div>`;
-    const head = ov ? `<span class="num" style="color:var(--debit);font-weight:600">${tl('Over', 'เกิน')} ฿${fm0(over)}</span>` : `<span><span class="num">${tl('Left', 'เหลือ')} ${fm0(c.left)}</span> <small>/ ${fm0(c.budget)}</small></span>`;
-    let offer = '';
-    if (ov) {
-      const done = covered(c.id), need = over - done, amt = Math.min(need, cs.cashflow);
-      if (need <= 0) offer = `<div class="cover done"><span>${tl(`Covered ฿${fm0(done)} from Cash flow`, `ดึงจาก Cash flow แล้ว ฿${fm0(done)}`)}</span></div>`;
-      else if (amt > 0 && !later.includes(c.id)) offer = `<div class="cover"><span>${tl(`Cover ฿${fm0(amt)} from Cash flow?`, `ดึงจาก Cash flow ฿${fm0(amt)}?`)}</span><span class="acts"><button type="button" class="later" data-later="${esc(c.id)}">${tl('Later', 'ไว้ทีหลัง')}</button><button type="button" data-cover="${esc(c.id)}" data-amt="${amt}">${tl('Cover it', 'ดึงมาสมทบ')}</button></span></div>`;
-    }
+    const head = ov ? `<span><span class="num" style="color:var(--debit);font-weight:600">−${fm0(over)}</span> <small>/ ${fm0(c.budget)}</small></span>` : `<span><span class="num">${tl('Left', 'เหลือ')} ${fm0(c.left)}</span> <small>/ ${fm0(c.budget)}</small></span>`;
+    const offer = '';
     return `<div class="hc"><button type="button" class="cbtn" data-cat="${esc(c.id)}"><span class="h"><span>${esc(cn(c.id))}</span>${head}</span>${bar}</button>${offer}</div>`;
   }).join('');
   $('hcats').querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { HF = 'c:' + b.dataset.cat; go('hist'); });
@@ -702,7 +728,7 @@ function startEdit(id, back) {
   const e = ST.entries.find(x => x.id === id); if (!e) return;
   F = { ...blankForm(), type: e.type, amount: (e.amount / 100).toFixed(2), date: e.date, note: e.note || '', editingId: id, back };
   if (e.type === 'expense') { Object.assign(F, { from: C.isPot(e.from) ? 'POT' : e.from, pot: C.isPot(e.from) ? e.from.slice(4) : '', cat: e.cat, place: e.place || '' });
-    F.split = (e.shares || []).map(s => s.p); F.custom = Object.fromEntries((e.shares || []).map(s => [s.p, (s.amount / 100).toFixed(2)])); F.bill = e.bill || ''; }
+    F.split = (e.shares || []).map(s => s.p); F.custom = Object.fromEntries((e.shares || []).map(s => [s.p, (s.amount / 100).toFixed(2)])); F.bill = e.bill || ''; F.potPay = e.potPay || ''; }
     F.pre = !!e.pre; F.off = !!e.off;
   if (e.type === 'income') Object.assign(F, { to: e.to, incCat: e.cat });
   if (e.type === 'transfer') Object.assign(F, { tFrom: e.from, tTo: e.to });
@@ -722,6 +748,7 @@ function buildEntry0() {
     const from = F.from === 'POT' ? 'pot:' + F.pot : F.from;
     const e = { type: 'expense', date: F.date, amount, from, cat: F.cat };
     if (F.bill) e.bill = F.bill;
+    if (F.potPay && C.isCard(from)) e.potPay = F.potPay; // a pocket pays this card spend back later
     const old = F.editingId && ST.entries.find(x => x.id === F.editingId); if (old && old.tag) e.tag = old.tag; // keep the payday link when editing
     if (F.place.trim()) e.place = F.place.trim(); if (F.note.trim()) e.note = F.note.trim();
     const sh = sharesFor(amount); if (sh.length) e.shares = sh;
@@ -729,7 +756,8 @@ function buildEntry0() {
   }
   if (F.type === 'income' && F.incCat === '__repay') { const owed = Math.max(0, C.balances(ST)['person:' + F.repay] || 0); return { type: 'transfer', date: F.date, amount: Math.min(amount, owed || amount), from: 'person:' + F.repay, to: F.to, ...(F.note.trim() ? { note: F.note.trim() } : {}) }; }
   if (F.type === 'income') return { type: 'income', date: F.date, amount, to: F.to, cat: F.incCat, ...(F.note.trim() ? { note: F.note.trim() } : {}) };
-  return { type: 'transfer', date: F.date, amount, from: F.tFrom, to: F.tTo, ...(F.bill ? { bill: F.bill } : {}), ...(F.note.trim() ? { note: F.note.trim() } : {}) };
+  const old = F.editingId && ST.entries.find(x => x.id === F.editingId);
+  return { type: 'transfer', date: F.date, amount, from: F.tFrom, to: F.tTo, ...(F.bill ? { bill: F.bill } : {}), ...((F.payBack || (old && old.back)) && C.isPot(F.tFrom) ? { back: true } : {}), ...(F.note.trim() ? { note: F.note.trim() } : {}) };
 }
 // lists keep the value being edited even if that account was removed since, so an old entry stays editable
 const withCur = (list, cur) => (cur && !list.includes(cur) ? [...list, cur] : list);
@@ -767,6 +795,9 @@ function renderAdd() {
   const isX = F.type === 'expense', isI = F.type === 'income', isT = F.type === 'transfer';
   $('gFrom').hidden = !isX; $('gCat').hidden = !isX; $('gPlace').hidden = !isX; $('gSplit').hidden = !isX; $('gPot').hidden = !(isX && F.from === 'POT');
   $('gTo').hidden = !isI; $('gInc').hidden = !isI; $('gMove').hidden = !isT;
+  { const show = isX && C.isCard(F.from) && ST.pots.some(p => !p.arch); $('gPotPay').hidden = !show;
+    if (show) { seg($('potPayChips'), [['', tl('No', 'ไม่ใช่')], ...ST.pots.filter(p => !p.arch || p.id === F.potPay).map(p => [p.id, esc(pn(p))])], F.potPay || '', k => { F.potPay = k; });
+      $('potPayHint').hidden = !F.potPay; $('potPayHint').textContent = potPayHint(); } }
   const bills = C.billStatus(ST, F.date && C.isDate(F.date) ? F.date : ST.today);
   $('gBill').hidden = !isX || !bills.length;
   if (isX) {
@@ -903,6 +934,8 @@ function renderQuick() {
   } else $('qAfter').innerHTML = `${tl('Safe to spend now', 'ใช้ได้จริงตอนนี้')} <b class="num">${now < 0 ? '−' : ''}฿${fm(Math.abs(now))}</b>`;
   const fromName = F.from === 'POT' ? (F.pot && potOf(F.pot) ? pn(potOf(F.pot)) : tl('Pocket', 'กอง')) : acct(F.from);
   $('qFrom').innerHTML = `${tl('Paid with', 'จ่ายด้วย')} <b>${esc(fromName)}</b>`;
+  { const show = C.isCard(F.from) && ST.pots.some(p => !p.arch); $('qPotPay').hidden = !show;
+    if (show) $('qPotPay').innerHTML = F.potPay ? `${tl('From pocket', 'เงินจากกอง')} <b>${esc(pn(potOf(F.potPay) || { n: F.potPay }))}</b>` : tl('Money from a pocket? No', 'เงินจากกองไหม? ไม่ใช่'); }
   const dLbl = F.date === ST.today ? tl('Today', 'วันนี้') : F.date === C.addDays(ST.today, -1) ? tl('Yesterday', 'เมื่อวาน') : dl(F.date);
   $('qDate').innerHTML = `${tl('Date', 'วันที่')} <b>${esc(dLbl)}</b>${isPre() ? ' · ' + tl('not deducted', 'ไม่หักยอด') : ''}`;
   { const bl = F.bill && C.billStatus(ST, ST.today).find(x => x.id === F.bill), got = [bl ? billName(bl) : '', F.place.trim(), F.split.length ? tl('split: ', 'หาร: ') + (C.toSatang(F.amount || 0) > 0 ? sharesFor(C.toSatang(F.amount)).map(x => `${x.p} ${fm0(x.amount)}`).join(', ') + tl(' · me ', ' · ฉัน ') + fm0(C.toSatang(F.amount) - sharesFor(C.toSatang(F.amount)).reduce((t, x) => t + x.amount, 0)) : F.split.join(', ')) : '', F.note.trim() ? tl('note', 'โน้ต') : ''].filter(Boolean);
@@ -953,6 +986,8 @@ function renderSplit() {
   $('qCats').querySelectorAll('[data-sp]').forEach(i => i.oninput = () => { (F.potSplit ||= {})[i.dataset.sp] = i.value; paintSplit(); });
   PAD = false; $('s-add').classList.remove('padon'); paintSplit(); $('qSheetPad').classList.add('off');
 }
+const potPayHint = () => tl('Nothing moves now. You will be reminded to move it back from MAKE before paying the card.', 'ตอนนี้ยังไม่โอน · แอปจะเตือนให้โอนคืนจาก MAKE ก่อนจ่ายบัตร');
+$('qPotPay').onclick = () => sheet(tl('Is this money from a pocket?', 'เงินนี้มาจากกองไหม?'), [['__none', tl('No', 'ไม่ใช่')], ...ST.pots.filter(p => !p.arch).map(p => [p.id, pn(p)])], F.potPay || '__none', k => { F.potPay = k === '__none' ? '' : k; closeSheet(); if (F.potPay) toast(potPayHint()); });
 function renderQuickIO() {
   if (F.type === 'transfer' && F.tTo === MK) return renderSplit();
   const isI = F.type === 'income', repay = isI && F.incCat === '__repay', amt = C.toSatang(F.amount || 0), now = C.safeToSpend(ST, ST.today).safe;
@@ -1019,7 +1054,6 @@ function quickSaveIO() {
   const amt = C.toSatang(F.amount || 0), extra = F.type === 'income' && F.incCat === '__repay' ? amt - e.amount : 0;
   commit(e, { msg: tl(`Saved: ${what}`, `บันทึกแล้ว: ${what}`) });
   const extraMoney = e.type === 'income' && e.cat !== 'salary' && C.isSpendable(ST, e.to) ? { amt: e.amount, to: e.to } : extra > 0 ? { amt: extra, to: F.to } : null;
-  if (extraMoney) setTimeout(() => askExtra(extraMoney), 0);
   if (extra > 0) { const gift = { type: 'income', date: F.date, amount: extra, to: F.to, cat: 'other-in', note: tl(`${person(F.repay)} gave extra`, `${person(F.repay)}ให้เพิ่ม`) };
     const first = undoStack; commit(gift, { msg: tl(`Saved: ฿${fm(e.amount)} paid back + ฿${fm(extra)} extra as income`, `บันทึกแล้ว: คืน ฿${fm(e.amount)} + ให้เพิ่ม ฿${fm(extra)} (รายรับ)`) });
     const second = undoStack; undoStack = () => { second(); first(); }; }
@@ -1532,7 +1566,8 @@ function renderMoneySettings(bal) {
   $('billEd').innerHTML = ST.bills.map((b, i) => `<div class="ed" style="flex-wrap:wrap;row-gap:6px"><input class="name" id="bn${i}" value="${esc(billName(b))}" aria-label="${tl('Bill name', 'ชื่อรายการ')}">
     <input class="field" id="ba${i}" type="number" min="0" step="0.01" value="${b.amount / 100}" aria-label="${tl('Amount', 'ยอด')}"><button class="act" id="bx${i}">${tl('Remove', 'ลบ')}</button>
     <span class="lnsub" style="flex-basis:100%">${tl('Paid from', 'จ่ายจาก')} <select class="sel" id="bf${i}">${opts(billSources(b.from), b.from)}</select></span>
-    <details class="bmore" style="flex-basis:100%" ${b.until || b.paidUntil || b.to || BOPEN[b.id] ? 'open' : ''} data-bm="${esc(b.id)}"><summary>${tl('More options', 'ตัวเลือกเพิ่ม')} <small>${[b.until ? tl(`until ${ymL(b.until)}`, `ถึง ${ymL(b.until)}`) : '', b.paidUntil ? tl(`paid ahead to ${ymL(b.paidUntil)}`, `ล่วงหน้าถึง ${ymL(b.paidUntil)}`) : '', b.to ? tl(`to ${acct(b.to)}`, `ไป ${acct(b.to)}`) : '', b.loan ? tl('loan', 'ผ่อน') : ''].filter(Boolean).join(' · ')}</small></summary>
+    <details class="bmore" style="flex-basis:100%" ${b.until || b.paidUntil || b.to || b.day || BOPEN[b.id] ? 'open' : ''} data-bm="${esc(b.id)}"><summary>${tl('More options', 'ตัวเลือกเพิ่ม')} <small>${[b.day ? tl(`day ${b.day}`, `ตัดวันที่ ${b.day}`) : '', b.until ? tl(`until ${ymL(b.until)}`, `ถึง ${ymL(b.until)}`) : '', b.paidUntil ? tl(`paid ahead to ${ymL(b.paidUntil)}`, `ล่วงหน้าถึง ${ymL(b.paidUntil)}`) : '', b.to ? tl(`to ${acct(b.to)}`, `ไป ${acct(b.to)}`) : '', b.loan ? tl('loan', 'ผ่อน') : ''].filter(Boolean).join(' · ')}</small></summary>
+    <span class="lnsub" style="flex-basis:100%">${tl('Bank takes it on day', 'ตัดทุกวันที่')} <input class="field mini" id="bd${i}" type="number" inputmode="numeric" min="1" max="31" value="${b.day || ''}" placeholder="-" style="width:64px"> <small>${tl('optional · reminds you that day', 'ไม่บังคับ · เตือนตามวันนั้น')}</small></span>
     <span class="lnsub" style="flex-basis:100%">${tl('Last month', 'จ่ายถึงเดือน')} <input class="field" id="bz${i}" type="month" value="${esc(b.until || '')}" style="min-width:150px" aria-label="${tl('Last month', 'จ่ายถึงเดือน')}">${b.until ? ` <button type="button" class="btn link" style="padding:4px 0;font-size:13px" id="bzx${i}">${tl('Clear', 'ล้าง')}</button>` : ''}</span>
     <span class="lnsub" style="flex-basis:100%">${tl('Paid ahead until', 'จ่ายล่วงหน้าแล้วถึง')} <input class="field" id="bu${i}" type="month" value="${esc(b.paidUntil || '')}" style="min-width:150px" aria-label="${tl('Paid ahead until', 'จ่ายล่วงหน้าแล้วถึง')}">${b.paidUntil ? ` <button type="button" class="btn link" style="padding:4px 0;font-size:13px" id="bux${i}">${tl('Clear', 'ล้าง')}</button>` : ''}</span>
     ${invAccts().length && !C.isPot(b.from) ? `<span class="lnsub" style="flex-basis:100%">${tl('Goes to', 'เงินไปที่')} <select class="sel" id="bv${i}"><option value="">${tl('Spent (an expense)', 'จ่ายออก (เป็นรายจ่าย)')}</option>${invAccts().map(k => `<option value="${esc(k)}" ${b.to === k ? 'selected' : ''}>${esc(acct(k))} ${tl('(a move, not spending)', '(นับเป็นการโอน ไม่ใช่รายจ่าย)')}</option>`).join('')}</select></span>` : ''}
@@ -1546,6 +1581,7 @@ function renderMoneySettings(bal) {
     $('bf' + i).onchange = ev => { b.from = ev.target.value; saved(); };
     $('bu' + i).onchange = ev => { const v = ev.target.value; if (v) b.paidUntil = v; else delete b.paidUntil; persist(); };
     $('bu' + i).onblur = () => renderSet();
+    $('bd' + i).onchange = ev => { const v = Math.round(Number(ev.target.value)); if (ev.target.value.trim() === '') delete b.day; else if (v >= 1 && v <= 31) b.day = v; else { toast(tl('Day 1 to 31', 'วันที่ 1 ถึง 31')); return renderSet(); } saved(); };
     $('bz' + i).onchange = ev => { const v = ev.target.value; if (v) b.until = v; else delete b.until; persist(); };
     $('bz' + i).onblur = () => renderSet();
     if ($('bzx' + i)) $('bzx' + i).onpointerdown = ev => { ev.preventDefault(); delete b.until; saved(); };
