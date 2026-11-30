@@ -1328,7 +1328,7 @@ function renderCyclePlan() {
   $('cpSub').textContent = `${dl(c.start)} – ${dl(c.end)}`;
   const catRow = x => { const now = P.cats[x.id], over = ovc[x.id] != null && ovc[x.id] !== (x.b || 0);
     return `<div class="ln"><span class="k">${esc(L === 'th' ? x.th : x.en)}<small>${tl('Default', 'ค่าตั้งต้น')} ${fm0(x.b || 0)}</small></span>
-      <span class="pin"><span class="row">${over ? `<span class="was">${fm0(x.b || 0)}</span>` : ''}<input class="field${over ? ' ch' : ''}" type="number" inputmode="decimal" min="0" step="0.01" data-pc="${esc(x.id)}" value="${v(now)}" aria-label="${esc(L === 'th' ? x.th : x.en)}"></span>
+      <span class="pin"><span class="row">${over ? `<button type="button" class="was" data-usedef="${esc(x.id)}" aria-label="${tl('Use default', 'ใช้ค่าตั้งต้น')} ${fm0(x.b || 0)}">↺ ${fm0(x.b || 0)}</button>` : ''}<input class="field${over ? ' ch' : ''}" type="number" inputmode="decimal" min="0" step="0.01" data-pc="${esc(x.id)}" value="${v(now)}" aria-label="${esc(L === 'th' ? x.th : x.en)}"></span>
       ${over ? `<button type="button" class="mkdef" data-mkdef="${esc(x.id)}">${tl('Make default', 'ตั้งเป็นค่าตั้งต้น')}</button>` : ''}</span></div>`; };
   $('cyclePlan').innerHTML = `
     <div class="ledger"><div class="ln"><span class="k">${tl('Salary this cycle', 'เงินเดือนรอบนี้')}<small>${tl('Usual', 'ค่าปกติ')} ฿${fm0(ST.salary)}</small></span>
@@ -1357,7 +1357,11 @@ function renderCyclePlan() {
     if (!(x >= 0)) { toast(tl('Budget cannot be negative', 'งบติดลบไม่ได้')); return renderPlan(); }
     const o = own(); o.cats ||= {}; if (x === (cat.b || 0)) delete o.cats[cat.id]; else o.cats[cat.id] = x; done(); });
   $('cyclePlan').querySelectorAll('[data-mkdef]').forEach(b => b.onclick = () => { const cat = ST.cats.find(x => x.id === b.dataset.mkdef);
-    cat.b = ovc[cat.id]; delete own().cats[cat.id]; done(); toast(tl('Saved as the default for every cycle', 'ตั้งเป็นค่าตั้งต้นทุกรอบแล้ว')); });
+    const inp = $('cyclePlan').querySelector(`[data-pc="${CSS.escape(cat.id)}"]`), typed = inp ? C.toSatang(inp.value) : NaN; // use what is in the box, even if not saved yet
+    cat.b = typed >= 0 ? typed : ovc[cat.id]; const o = own(); if (o.cats) delete o.cats[cat.id]; done(); toast(tl('Saved as the default for every cycle', 'ตั้งเป็นค่าตั้งต้นทุกรอบแล้ว')); });
+  $('cyclePlan').querySelectorAll('[data-usedef],[data-mkdef]').forEach(b => b.onpointerdown = e => e.preventDefault()); // keep field focus so the first tap counts
+  $('cyclePlan').querySelectorAll('[data-usedef]').forEach(b => b.onclick = () => { const o = own(); if (o.cats) delete o.cats[b.dataset.usedef];
+    done(); toast(tl('Back to the default for this cycle', 'ใช้ค่าตั้งต้นแล้ว')); });
   $('cyclePlan').querySelectorAll('[data-pp]').forEach(i => i.onchange = () => { const p = ST.pots.find(x => x.id === i.dataset.pp), t = i.value.trim(), cur = P.pots[p.id] || 0;
     if (t === '') return renderPlan(); // blank: back to the shown amount
     const x = C.toSatang(t);
