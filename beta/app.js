@@ -581,7 +581,7 @@ $('toPlan').onclick = () => go('plan');
 document.querySelectorAll('[data-hs]').forEach(b => b.onclick = () => { const [scr, m] = b.dataset.hs.split(':'); if (m) { sumMode = m; if (m === 'm') sumCycle = cyc(ST.today).start; } go(scr); });
 function markHs(s) { document.querySelectorAll('[data-hs]').forEach(b => b.setAttribute('aria-pressed', b.dataset.hs === (s === 'sum' ? 'sum:' + sumMode : s))); }
 document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => go('wallet'));
-const SICO = { Accounts: 'i-wallet', 'Credit cards': 'i-card', 'Monthly must-pay bills': 'i-bolt', Salary: 'i-in', Pockets: 'i-pig', Categories: 'i-tag', 'Starting balances': 'i-edit', Appearance: 'i-sun', Backup: 'i-save', 'How to use': 'i-list' };
+const SICO = { Accounts: 'i-wallet', 'Credit cards': 'i-card', 'Monthly must-pay bills': 'i-bolt', Salary: 'i-in', Pockets: 'i-pig', Categories: 'i-tag', 'Starting balances': 'i-edit', Appearance: 'i-sun', Backup: 'i-save', 'How to use': 'i-list', People: 'i-user' };
 document.querySelectorAll('#s-set .fold > h2').forEach(h => {
   const t = h.querySelector('.h'), wrap = document.createElement('div'); wrap.className = 'stxt';
   h.insertBefore(wrap, t); wrap.append(t); const sub = document.createElement('small'); sub.className = 'ssub'; wrap.append(sub);
@@ -1109,11 +1109,12 @@ const salaryIn = pay => ST.entries.some(e => e.tag === `plan:${pay}:salary`);
 // (so late pay and unfinished transfers can still be ticked); after that, the next one.
 function planPay() { const c = cyc(ST.today); return C.daysBetween(c.start, ST.today) <= 10 && c.start > (ST.startDate || '') ? c.start : C.addDays(c.end, 1); }
 function potGoalHTML(p, i, have) {
-  const per = p.monthly != null ? p.monthly : p.fixed;
+  const per = p.monthly != null ? p.monthly : p.fixed, fixed = !!per;
   return `<div class="pgoal">
+    <div class="pmode" role="group"><button type="button" id="pmA${i}" aria-pressed="${!fixed}">${tl('By goal (app works it out)', 'ตามเป้า (แอปคิดให้)')}</button><button type="button" id="pmF${i}" aria-pressed="${fixed}">${tl('Fixed per month', 'ยอดคงที่/เดือน')}</button></div>
     <label>${tl('Goal ฿', 'เป้า ฿')}<input class="field" id="pg${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${p.goal ? p.goal / 100 : ''}" placeholder="${tl('none', 'ไม่มี')}"></label>
     <label>${tl('Reach by', 'ครบภายใน')}<input class="field" id="pb${i}" type="month" value="${esc(p.by || '')}"></label>
-    <label>${tl('Per month ฿', 'โอน/เดือน ฿')}<input class="field" id="pm${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${per ? per / 100 : ''}" placeholder="${tl('auto', 'ให้แอปคิด')}"></label>
+    ${fixed ? `<label>${tl('Per month ฿', 'โอน/เดือน ฿')}<input class="field" id="pm${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${per / 100}"></label>` : `<label>${tl('This payday', 'รอบนี้โอน')}<b class="num" style="color:var(--ink);font-size:15px;padding:8px 0">฿${fm0(C.potPlan(p, have, nextPay()).amount)}</b></label>`}
     <label class="rep"><input type="checkbox" id="pr${i}" ${p.repeat ? 'checked' : ''}> ${tl('Same goal every year', 'เป้าวนทุกปี')}</label>
     <span class="pline" style="${C.potPlan(p, have, nextPay()).status === 'late' ? 'color:var(--debit)' : ''}">${esc(potLine(p, have, nextPay()))}</span>${p.by ? `<span style="grid-column:1/-1"><button type="button" class="btn link" style="padding:4px 0;font-size:13px" id="pbx${i}">${tl('Clear date', 'ล้างวันที่')}</button></span>` : ''}</div>`;
 }
@@ -1183,7 +1184,7 @@ function renderCyclePlan() {
     const x = C.toSatang(t);
     if (!(x >= 0)) { toast(tl('Amounts must be 0 or more', 'ยอดต้องเป็น 0 ขึ้นไป')); return renderPlan(); }
     if (x === cur) return renderPlan();
-    p.monthly = x; delete p.fixed; done(); });
+    const wasGoal = !(p.monthly || p.fixed); p.monthly = x; delete p.fixed; done(); if (wasGoal) toast(tl(`${pn(p)} is now fixed at ฿${fm0(x)} a month. Switch back in Settings > Pockets.`, `${pn(p)} เปลี่ยนเป็นยอดคงที่ ฿${fm0(x)}/เดือน · เปลี่ยนกลับได้ที่ ตั้งค่า > กอง`)); });
   $('cpBills').onclick = () => go('set');
   if ($('cpSplitExtra')) $('cpSplitExtra').onclick = () => { const f = $('cpCats').querySelector('[data-pc]'); $('cpCats').scrollIntoView({ behavior: 'smooth', block: 'start' }); if (f) f.focus({ preventScroll: true }); };
 }
@@ -1191,8 +1192,9 @@ function renderPlan() {
   renderCyclePlan();
   const pay = planPay(), when = ST.today > pay ? ST.today : pay, SAL = C.planFor(ST, pay).salary, tag = k => `plan:${pay}:${k}`; // late salary: record on the day it arrives
   const done = k => ST.entries.find(e => e.tag === tag(k) || (e.tag || '').startsWith(tag(k) + ':'));
-  const bal = C.balances(ST);
-  const list = ST.pots.filter(p => !p.arch).map(p => ({ p, amt: monthly(p, bal['pot:' + p.id] || 0, pay) })).filter(x => x.amt > 0);
+  // amounts come from balances before this payday's own transfers, so ticking a step never changes the others
+  const bal = C.balances({ ...ST, entries: ST.entries.filter(e => !(e.tag || '').startsWith(`plan:${pay}:`)) });
+  const list = ST.pots.filter(p => !p.arch).map(p => { const d = done(p.id); return { p, amt: d ? d.amount : monthly(p, bal['pot:' + p.id] || 0, pay) }; }).filter(x => x.amt > 0);
   const toPots = list.reduce((s, x) => s + x.amt, 0);
   const IN = ST.salaryTo, OUT = ST.spendTo, inN = acct(IN), outN = acct(OUT);
   // bills paid straight from the salary account stay there; the rest of the bills ride along to the spending account
@@ -1210,6 +1212,14 @@ function renderPlan() {
     ...(IN === OUT ? [] : [{ k: 'scb', name: tl(`Rest to ${outN} for spending`, `ที่เหลือโอนไป ${outN}`), amt: rest,
       sub: keep ? tl(`Keeps ฿${fm0(keep)} in ${inN} for bills paid from it`, `เก็บ ฿${fm0(keep)} ไว้ใน ${inN} สำหรับรายจ่ายที่จ่ายจากบัญชีนี้`) : '',
       entry: { type: 'transfer', date: when, amount: rest, from: IN, to: OUT, tag: tag('scb') } }])];
+  const potSteps = steps.filter(s => s.p), allPots = potSteps.length && potSteps.every(s => done(s.k));
+  $('makeAll').hidden = !potSteps.length;
+  $('makeAll').innerHTML = allPots ? tl(`All ${potSteps.length} pockets done ✓`, `โอนเข้า MAKE ครบ ${potSteps.length} กองแล้ว ✓`) : tl(`I moved ฿${fm0(potSteps.filter(s => !done(s.k)).reduce((t, s) => t + s.amt, 0))} into MAKE: tick all pockets`, `โอนเข้า MAKE ฿${fm0(potSteps.filter(s => !done(s.k)).reduce((t, s) => t + s.amt, 0))} แล้ว · ติ๊กทุกกอง`);
+  $('makeAll').disabled = !!allPots;
+  $('makeAll').onclick = () => { const todo = potSteps.filter(s => !done(s.k));
+    for (const s of todo) { const v = C.validate(ST, s.entry); if (!v.ok) { toast(tr(v.errors[0].msg)); return; } }
+    for (const s of todo) commit(s.entry, { quiet: true });
+    toast(tl(`Recorded ${todo.length} pockets`, `จดเข้า ${todo.length} กองแล้ว`)); renderPlan(); };
   $('alloc').innerHTML = steps.map((s, i) => `<div class="al ${done(s.k) ? 'done' : ''}"><input class="ck" type="checkbox" id="ck${i}" ${done(s.k) ? 'checked' : ''} aria-label="${esc(s.name)}">
     <span class="nm">${esc(s.name)}</span><span class="amt num">${fm0(s.amt)}</span>
     <span class="sub">${s.sub ? esc(s.sub) : ''}${s.p ? ` <input class="field" id="v${i}" type="number" inputmode="decimal" value="${s.amt / 100}" title="${tl('Per month', 'ต่อเดือน')}" aria-label="${esc(s.name)}">` : ''}</span><span></span></div>`).join('');
@@ -1295,7 +1305,9 @@ function renderSet() {
     const money = (id, key) => $(id + i).onchange = ev => { const t = ev.target.value.trim(), v = t === '' ? null : C.toSatang(t);
       if (v !== null && !(v >= 0)) { toast(tl('Amounts must be 0 or more', 'ยอดต้องเป็น 0 ขึ้นไป')); return renderSet(); }
       if (v === null || v === 0) delete p[key]; else p[key] = v; if (key === 'monthly') delete p.fixed; delete p.once; persist(); renderSet(); };
-    money('pg', 'goal'); money('pm', 'monthly');
+    money('pg', 'goal'); if ($('pm' + i)) money('pm', 'monthly');
+    $('pmA' + i).onclick = () => { delete p.monthly; delete p.fixed; delete p.once; persist(); renderSet(); };
+    $('pmF' + i).onclick = () => { if (p.monthly || p.fixed) return; const have = C.balances(ST)['pot:' + p.id] || 0; p.monthly = C.potPlan(p, have, nextPay()).amount || 100000; delete p.once; persist(); renderSet(); };
     $('pb' + i).onchange = ev => { const v = ev.target.value; if (v) p.by = v; else delete p.by; persist(); }; // no redraw while the iOS wheel is open
     $('pb' + i).onblur = () => renderSet();
     if ($('pbx' + i)) $('pbx' + i).onpointerdown = ev => { ev.preventDefault(); delete p.by; persist(); renderSet(); };

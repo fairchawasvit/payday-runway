@@ -10,6 +10,8 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
+.pmode{grid-column:1/-1;display:flex;gap:6px}.pmode button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 6px;font-size:13px;min-height:44px;white-space:normal}.pmode button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+#makeAll{margin:0 0 10px;width:100%}
 .sl{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}.sl .sd{color:var(--ink-3);flex:0 0 52px}.sl .sn{flex:1;min-width:0}.sl .sv{text-align:right;display:flex;flex-direction:column}.sl .sv small{font-size:12px;color:var(--ink-3)}
 .offg{width:100%;border:0;background:none;text-align:left;padding:12px 0;color:var(--ink-2);font-size:13px;min-height:44px}.offl .sl{opacity:.6}
 #saCyc{flex-wrap:nowrap;overflow-x:auto}#saCyc .chip{flex:0 0 auto}
@@ -886,6 +888,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     </div>
     <p class="hint" id="planHint"></p>
     <div class="ledger" id="alloc"></div>
+    <button class="btn" id="makeAll" hidden></button>
     <div class="legend"><span data-en="Done" data-th="เสร็จแล้ว">Done</span><b class="num" id="doneCount"></b></div>
   </section>
 
