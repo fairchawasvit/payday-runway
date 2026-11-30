@@ -331,9 +331,9 @@ function home() {
   });
   r.bills.filter(x => x.left > 0).forEach(x => T.push({ id: 'bill', ico: 'i-bolt',
     t: tl(`${billName(x)} not paid yet this cycle`, `${billName(x)} ยังไม่จ่ายรอบนี้`),
-    sub: x.reserve ? tl(`฿${fm(x.left)} set aside`, `กันเงินไว้แล้ว ฿${fm(x.left)}`) : tl(`฿${fm(x.left)} from its pocket`, `฿${fm(x.left)} จ่ายจากกอง`), btn: tl('Record', 'จด'),
+    sub: x.reserve ? tl(`฿${fm(x.left)} set aside`, `กันเงินไว้แล้ว ฿${fm(x.left)}`) : tl(`฿${fm(x.left)} from its pocket`, `฿${fm(x.left)} จ่ายจากกอง`), btn: tl('Paid now', 'จ่ายแล้ว · หักเงิน'),
     fn: () => { F = { ...blankForm(), type: 'expense', bill: x.id, cat: x.cat, amount: (x.left / 100).toFixed(2), ...(C.isPot(x.from) ? { from: 'POT', pot: x.from.slice(4) } : { from: x.from }) }; go('add'); },
-    btn2: tl('Paid already', 'จ่ายแล้ว'),
+    btn2: tl('Paid before the app', 'จ่ายก่อนใช้แอป'),
     fn2: () => attempt({ type: 'expense', date: ST.today, amount: x.left, from: x.from, cat: x.cat, bill: x.id, off: true },
       { msg: tl(`${billName(x)} marked paid. No money moved. Undo in History.`, `${billName(x)} จ่ายแล้ว ไม่หักเงินในบัญชี ยกเลิกได้ในประวัติ`) }) && home() }));
   liveAccts().filter(k => (b[k] || 0) < 0).forEach(k => T.unshift({ id: 'neg', cls: 'danger', ico: 'i-bell',
@@ -355,7 +355,7 @@ function home() {
   T.sort((x, y) => (y.cls === 'danger') - (x.cls === 'danger')); // a balance that cannot be right always comes first
   $('todoN').textContent = T.length ? String(T.length) : '';
   const SHOW = TODO_ALL ? T.length : 2;
-  $('todo').innerHTML = T.length ? T.map((x, i) => `<div class="todo ${x.cls || ''}" data-todo="${x.id}"${i >= SHOW ? ' hidden' : ''}><span class="ico"><svg class="i"><use href="#${x.ico}"/></svg></span><div class="txt"><span>${esc(x.t)}</span><small>${esc(x.sub)}</small></div>${x.btn2 ? `<button class="ghost" data-j="${i}">${esc(x.btn2)}</button>` : ''}<button data-i="${i}">${esc(x.btn)}</button></div>`).join('')
+  $('todo').innerHTML = T.length ? T.map((x, i) => `<div class="todo ${x.cls || ''}" data-todo="${x.id}"${i >= SHOW ? ' hidden' : ''}><span class="ico"><svg class="i"><use href="#${x.ico}"/></svg></span><div class="txt"><span>${esc(x.t)}</span><small>${esc(x.sub)}</small></div>${x.btn2 ? `<div class="two"><button class="ghost" data-j="${i}">${esc(x.btn2)}</button><button data-i="${i}">${esc(x.btn)}</button></div>` : `<button data-i="${i}">${esc(x.btn)}</button>`}</div>`).join('')
     + (T.length > SHOW ? `<button type="button" class="btn link" id="todoMore">${tl(`Show ${T.length - SHOW} more`, `ดูอีก ${T.length - SHOW} เรื่อง`)}</button>` : '')
     : `<p class="none">${tl('Nothing to do. All caught up.', 'ไม่มีอะไรค้าง เรียบร้อยดี')}</p>`;
   if ($('todoMore')) $('todoMore').onclick = () => { TODO_ALL = true; home(); };
@@ -690,6 +690,7 @@ function renderAdd() {
     if (pad) drawPad($('fPad'), renderAdd); }
   const onStart = ST.startDate && F.date === ST.startDate, before = ST.startDate && C.isDate(F.date) && F.date < ST.startDate;
   $('preRow').hidden = !onStart; $('pre').checked = !!F.pre;
+  $('offRow').hidden = !(F.editingId && F.type === 'expense' && (F.off || F.wasOff)); $('offT').checked = !!F.off;
   $('preNote').hidden = !isPre();
   if (isPre()) $('preNote').textContent = tl(`Not deducted: before you started on ${dl(ST.startDate)}, so your starting balances already include it. It counts in this month's spending, bills paid and friends' debts, but no account or card balance changes.`,
     `ไม่หักยอด · ก่อนเริ่มใช้แอป (${dl(ST.startDate)}) ยอดในบัญชีที่กรอกตอนเริ่มหักไปแล้ว รายการนี้นับในสรุปรายจ่าย บิลที่จ่าย และเงินที่เพื่อนค้าง แต่ไม่หักเงินในบัญชีหรือบัตรซ้ำ`);
@@ -771,6 +772,7 @@ function renderAdd() {
   $('save').textContent = v.ok && v.warnings.length && !F.confirmed ? tl('Check the warning, then tap to save', 'ตรวจคำเตือน แล้วแตะเพื่อบันทึก') : F.editingId ? tl('Save changes', 'บันทึกการแก้ไข') : tl('Save entry', 'บันทึก');
 }
 $('amt').oninput = ev => { F.amount = ev.target.value; F.confirmed = false; renderAdd(); $('amt').focus(); };
+$('offT').onchange = ev => { F.wasOff = true; F.off = ev.target.checked; renderAdd(); };
 $('pre').onchange = ev => { F.pre = ev.target.checked; F.confirmed = false; renderAdd(); };
 $('date').oninput = ev => { F.date = ev.target.value; F.confirmed = false; renderAdd(); };
 $('note').oninput = ev => { F.note = ev.target.value; };
@@ -835,7 +837,7 @@ function renderQuick() {
   $('qDate').innerHTML = `${tl('Date', 'วันที่')} <b>${esc(dLbl)}</b>${isPre() ? ' · ' + tl('not deducted', 'ไม่หักยอด') : ''}`;
   { const bl = F.bill && C.billStatus(ST, ST.today).find(x => x.id === F.bill), got = [bl ? billName(bl) : '', F.place.trim(), F.split.length ? tl('split: ', 'หาร: ') + (C.toSatang(F.amount || 0) > 0 ? sharesFor(C.toSatang(F.amount)).map(x => `${x.p} ${fm0(x.amount)}`).join(', ') + tl(' · me ', ' · ฉัน ') + fm0(C.toSatang(F.amount) - sharesFor(C.toSatang(F.amount)).reduce((t, x) => t + x.amount, 0)) : F.split.join(', ')) : '', F.note.trim() ? tl('note', 'โน้ต') : ''].filter(Boolean);
     $('qMore').innerHTML = got.length ? `<b>${esc(got.join(' · '))}</b>` : tl('+ Details: bill, shop, friends, note', '+ รายละเอียด: บิล ร้าน เพื่อน โน้ต'); }
-  const picked = F.qcat && live.some(c => c.id === F.qcat) ? F.qcat : '';
+  const picked = F.qcat && live.some(c => c.id === F.qcat) ? F.qcat : F.bill && F.cat && !F.qcat ? F.cat : ''; // a bill brings its own category, even one not shown as a tile
   $('qHint').textContent = !amt ? tl('Tap the amount to type it, then pick a category', 'แตะที่ยอดเงินเพื่อใส่ตัวเลข แล้วเลือกหมวด') : !picked ? tl('Pick a category', 'เลือกหมวด') : tl('Check, then tap Save', 'ตรวจแล้วกดบันทึก');
   $('qCats').classList.toggle('ready', amt > 0 && !picked);
   const ok = amt > 0 && picked; $('qSave').disabled = !ok;
@@ -915,7 +917,7 @@ function quickSave(cat) {
   commit(e, { msg: tl(`Saved ${cn(cat)} ฿${fm(e.amount)}`, `บันทึก ${cn(cat)} ฿${fm(e.amount)} แล้ว`) + (e.shares ? tl(` · friends owe ฿${fm(C.sharesTotal(e))}`, ` · เพื่อนค้าง ฿${fm(C.sharesTotal(e))}`) : '') });
   F = blankForm(); renderAdd(); // back to today and the usual account, so nothing sticks by surprise
 }
-$('qSave').onclick = () => (F.type === 'expense' ? quickSave(F.qcat) : quickSaveIO());
+$('qSave').onclick = () => (F.type === 'expense' ? quickSave(F.qcat || (F.bill ? F.cat : '')) : quickSaveIO());
 const moveOpts = all => { const list = ACCTS_MOVE().filter(a => all || !C.isCard(a)), out = [];
   for (const [h, test] of [[tl('Accounts', 'บัญชี'), a => !C.isPot(a) && !C.isCard(a) && !C.isPerson(a)], [tl('Pockets', 'กอง'), C.isPot], [tl('Card bill', 'จ่ายบิลบัตร'), C.isCard], [tl('People', 'เพื่อน / คนที่ค้างกัน'), C.isPerson]]) {
     const g = list.filter(test); if (g.length) out.push(['', h], ...g.map(a => [a, acct(a)])); }

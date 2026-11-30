@@ -10,6 +10,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
+.todo:has(.two){flex-wrap:wrap}.todo .two{flex:0 0 100%;display:flex;gap:8px;justify-content:flex-end}
 /* Layout: single 440px phone column; days-to-payday runway leads, ledger rows below; fixed bottom bar with raised add button */
 :root{ --hero:#141a26; --accent-ink:color-mix(in srgb,var(--marigold) 74%,#000); --accent-btn:color-mix(in srgb,var(--marigold) 84%,#000);
   --ground:#eef0f4; --surface:#ffffff; --raise:#f6f7fa; --ink:#141a26; --ink-2:#556074; --ink-3:#5b6476; --line:#dde1e9;
@@ -803,6 +804,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     <div class="padsheet" id="fSheetPad" hidden><div class="qpad" id="fPad"></div><button type="button" class="btn padok" data-en="Done" data-th="เสร็จ">Done</button></div>
     <label class="switch"><span data-en="Date" data-th="วันที่">Date</span><input type="date" id="date"></label>
     <label class="switch" id="preRow" hidden><span><span data-en="Paid before I started the app today" data-th="จ่ายไปก่อนเริ่มใช้แอปวันนี้">Paid before I started the app today</span><br><small style="color:var(--ink-3);font-size:13px" data-en="Already in the balances you entered" data-th="ยอดที่กรอกตอนเริ่มหักไปแล้ว">Already in the balances you entered</small></span><input type="checkbox" id="pre"></label>
+    <label class="switch" id="offRow" hidden><span><span data-en="Paid outside the app (do not deduct)" data-th="จ่ายนอกแอป (ไม่หักเงินในบัญชี)">Paid outside the app</span><br><small style="color:var(--ink-3);font-size:13px" data-en="Turn off to take it out of the account" data-th="ปิดเพื่อหักเงินออกจากบัญชีจริง">Turn off to deduct</small></span><input type="checkbox" id="offT"></label>
     <p class="msg warn" id="preNote" hidden style="background:var(--credit-tint)"></p>
     <div class="group" id="gBill" hidden><span data-en="Monthly bill? (left to pay this cycle)" data-th="เป็นรายจ่ายประจำไหม? (ยอดที่ยังต้องจ่ายรอบนี้)">Monthly bill?</span><div class="chips" id="billChips"></div></div>
     <div class="group" id="gFrom"><span data-en="Paid with" data-th="จ่ายด้วย">Paid with</span><div class="chips" id="srcs"></div></div>
