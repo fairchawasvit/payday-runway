@@ -1247,43 +1247,41 @@ function renderPlan() {
   $('planSub').textContent = tl(`Cycle from ${dly(pay)} · ฿${fm0(SAL)}`, `รอบเริ่ม ${dly(pay)} · ฿${fm0(SAL)}`);
   $('toMake').textContent = '฿' + fm0(toPots); $('toScb').textContent = '฿' + fm0(rest);
   $('toSpendLbl').textContent = IN === OUT ? tl(`Stays in ${outN}`, `อยู่ใน ${outN}`) : tl(`To ${outN}`, `ไป ${outN}`);
-  $('planHint').textContent = VIA === IN ? tl(`Transfer in the ${inN} app, then tick each step here.`, `โอนในแอป ${inN} แล้วติ๊กทีละขั้นที่นี่`) : tl(`Move it all from ${inN} to ${acct(VIA)} first, then from ${acct(VIA)} into MAKE. Tick each step after you do it.`, `โอนทั้งหมดจาก ${inN} ไป ${acct(VIA)} ก่อน แล้วโอนจาก ${acct(VIA)} เข้า MAKE · ทำแล้วติ๊กทีละขั้น`);
+  $('planHint').textContent = tl('Do each transfer in your bank app first, then tap its button here.', 'โอนในแอปธนาคารก่อน แล้วกดปุ่มของขั้นนั้นที่นี่');
   $('splitBar').innerHTML = `<i style="flex:${toPots};background:var(--marigold)"></i><i style="flex:${Math.max(0, rest)};background:var(--credit)"></i>`;
-  const steps = [{ k: 'salary', name: tl(`Salary has arrived in ${inN}`, `เงินเดือนเข้า ${inN} แล้ว`), amt: SAL, entry: { type: 'income', date: when, amount: SAL, to: IN, cat: 'salary', tag: tag('salary') } },
-    ...(VIA === IN ? [] : [{ k: 'via', name: tl(`Move it all from ${inN} to ${acct(VIA)}`, `โอนทั้งหมดจาก ${inN} ไป ${acct(VIA)}`), amt: SAL - keep,
-      sub: keep ? tl(`Keeps ฿${fm0(keep)} in ${inN} for bills paid from it`, `เก็บ ฿${fm0(keep)} ไว้ใน ${inN} สำหรับรายจ่ายที่จ่ายจากบัญชีนี้`) : '',
-      entry: { type: 'transfer', date: when, amount: SAL - keep, from: IN, to: VIA, tag: tag('via') } }]),
-    ...list.map(({ p, amt }) => ({ k: p.id, name: pn(p), sub: potLine(p, bal['pot:' + p.id] || 0, pay), amt, p,
-      entry: { type: 'transfer', date: when, amount: amt, from: VIA, to: 'pot:' + p.id, tag: tag(p.id) } })),
-    ...(IN === OUT || VIA === OUT ? [] : [{ k: 'scb', name: tl(`Rest to ${outN} for spending`, `ที่เหลือโอนไป ${outN}`), amt: rest,
-      sub: keep ? tl(`Keeps ฿${fm0(keep)} in ${inN} for bills paid from it`, `เก็บ ฿${fm0(keep)} ไว้ใน ${inN} สำหรับรายจ่ายที่จ่ายจากบัญชีนี้`) : '',
-      entry: { type: 'transfer', date: when, amount: rest, from: VIA, to: OUT, tag: tag('scb') } }])];
-  const potSteps = steps.filter(s => s.p), allPots = potSteps.length && potSteps.every(s => done(s.k));
-  $('makeAll').hidden = !potSteps.length;
-  $('makeAll').innerHTML = allPots ? tl(`All ${potSteps.length} pockets done ✓`, `โอนเข้า MAKE ครบ ${potSteps.length} กองแล้ว ✓`) : tl(`I moved ฿${fm0(potSteps.filter(s => !done(s.k)).reduce((t, s) => t + s.amt, 0))} into MAKE: tick all pockets`, `โอนเข้า MAKE ฿${fm0(potSteps.filter(s => !done(s.k)).reduce((t, s) => t + s.amt, 0))} แล้ว · ติ๊กทุกกอง`);
-  $('makeAll').disabled = !!allPots;
-  $('makeAll').onclick = () => { if (!done('salary')) { toast(tl('Tick "Salary has arrived" first', 'ติ๊ก "เงินเดือนเข้าแล้ว" ก่อน')); return; } if (steps.some(s => s.k === 'via') && !done('via')) { toast(tl('Tick the move to ' + acct(ST.makeFrom) + ' first', 'ติ๊กโอนไป ' + acct(ST.makeFrom) + ' ก่อน')); return; } const todo = potSteps.filter(s => !done(s.k));
-    for (const s of todo) { const v = C.validate(ST, s.entry); if (!v.ok) { toast(tr(v.errors[0].msg)); return; } }
-    for (const s of todo) commit(s.entry, { quiet: true });
-    toast(tl(`Recorded ${todo.length} pockets`, `จดเข้า ${todo.length} กองแล้ว`)); renderPlan(); };
-  $('alloc').innerHTML = steps.map((s, i) => `<div class="al ${done(s.k) ? 'done' : ''}"><input class="ck" type="checkbox" id="ck${i}" ${done(s.k) ? 'checked' : ''} aria-label="${esc(s.name)}">
-    <span class="nm">${esc(s.name)}</span><span class="amt num">${fm0(s.amt)}</span>
-    <span class="sub">${s.sub ? esc(s.sub) : ''}${s.p ? ` <input class="field" id="v${i}" type="number" inputmode="decimal" value="${s.amt / 100}" title="${tl('Per month', 'ต่อเดือน')}" aria-label="${esc(s.name)}">` : ''}</span><span></span></div>`).join('');
-  steps.forEach((s, i) => {
-    $('ck' + i).onchange = ev => {
-      const ex = done(s.k);
-      if (ev.target.checked && !ex) {
-        for (const en of s.entries || [s.entry]) { const v = C.validate(ST, en); if (!v.ok) { ev.target.checked = false; toast(tr(v.errors[0].msg)); return; } }
-        for (const en of s.entries || [s.entry]) commit(en, { quiet: true });
-      }
-      if (!ev.target.checked && ex) {
-        ST.entries = ST.entries.filter(e => !(e.tag === tag(s.k) || (e.tag || '').startsWith(tag(s.k) + ':'))); persist();
-      }
-      renderPlan();
-    };
-    if (s.p) $('v' + i).onchange = ev => { const v = C.toSatang(ev.target.value); if (!(v > 0)) { toast(tl('Enter an amount above 0', 'ใส่ยอดมากกว่า 0')); renderPlan(); return; } s.p.once = { pay, v }; persist(); toast(tl('Changed for this payday only. The plan stays the same.', 'เปลี่ยนเฉพาะรอบนี้ แผนหลักไม่เปลี่ยน')); renderPlan(); };
-  });
-  $('doneCount').textContent = `${steps.filter(s => done(s.k)).length} / ${steps.length}`;
+  // the real transfers, one button each: salary in (and on to the spending account), MAKE, then the rest if it goes elsewhere
+  const salE = { type: 'income', date: when, amount: SAL, to: IN, cat: 'salary', tag: tag('salary') };
+  const viaE = VIA === IN ? null : { type: 'transfer', date: when, amount: SAL - keep, from: IN, to: VIA, tag: tag('via') };
+  const potE = list.map(({ p, amt }) => ({ p, amt, e: { type: 'transfer', date: when, amount: amt, from: VIA, to: 'pot:' + p.id, tag: tag(p.id) } }));
+  const G = [{ id: 'in', keys: ['salary', ...(viaE ? ['via'] : [])], entries: [salE, ...(viaE ? [viaE] : [])],
+      t: viaE ? tl(`Salary in ${inN}, moved to ${acct(VIA)}`, `เงินเดือนเข้า ${inN} แล้วโอนไป ${acct(VIA)}`) : tl(`Salary arrived in ${inN}`, `เงินเดือนเข้า ${inN}`),
+      sub: viaE ? tl(`In the ${inN} app: move ฿${fm0(SAL - keep)} to ${acct(VIA)}`, `ในแอป ${inN}: โอน ฿${fm0(SAL - keep)} ไป ${acct(VIA)}`) + (keep ? tl(` (keep ฿${fm0(keep)} for bills paid from ${inN})`, ` (เหลือ ฿${fm0(keep)} ไว้จ่ายบิลจาก ${inN})`) : '') : '', amt: SAL },
+    ...(potE.length ? [{ id: 'make', keys: potE.map(x => x.p.id), entries: potE.map(x => x.e), pots: true,
+      t: tl(`From ${acct(VIA)} into MAKE`, `โอนจาก ${acct(VIA)} เข้า MAKE`), sub: tl('In MAKE, split it into each pocket below', 'ในแอป MAKE แบ่งเข้าแต่ละกองตามนี้'), amt: toPots }] : []),
+    ...(IN === OUT || VIA === OUT ? [] : [{ id: 'rest', keys: ['scb'], entries: [{ type: 'transfer', date: when, amount: rest, from: VIA, to: OUT, tag: tag('scb') }],
+      t: tl(`The rest to ${outN}`, `ที่เหลือโอนไป ${outN}`), sub: '', amt: rest }])];
+  const gDone = g => g.keys.every(k => done(k)), gSome = g => g.keys.some(k => done(k));
+  $('alloc').innerHTML = G.map((g, n) => { const ok = gDone(g);
+    return `<div class="pstep ${ok ? 'done' : ''}"><div class="ph"><span class="pn">${ok ? '✓' : n + 1}</span><span class="pt">${esc(g.t)}${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</span><b class="num">฿${fm0(g.amt)}</b></div>`
+      + (g.pots ? `<div class="ppots">${potE.map((x, i) => `<label class="pp"><span>${esc(pn(x.p))}<small>${esc(potLine(x.p, bal['pot:' + x.p.id] || 0, pay))}</small></span>${done(x.p.id) ? `<b class="num">${fm0(x.amt)}</b>` : `<input class="field" id="pv${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${x.amt / 100}" aria-label="${esc(pn(x.p))}">`}</label>`).join('')}</div>` : '')
+      + (ok ? `<button type="button" class="btn link" data-undo="${n}">${tl('Undo this step', 'เลิกทำขั้นนี้')}</button>` : `<button type="button" class="btn" data-step="${n}">${gSome(g) ? tl('Record the rest', 'จดส่วนที่เหลือ') : tl(`Done: I moved ฿${fm0(g.amt)}`, `โอนแล้ว ฿${fm0(g.amt)}`)}</button>`) + `</div>`; }).join('');
+  $('alloc').querySelectorAll('[data-step]').forEach(b => b.onclick = () => { const n = +b.dataset.step, g = G[n];
+    if (n > 0 && !gDone(G[0])) { toast(tl('Do step 1 first', 'ทำขั้นที่ 1 ก่อน')); return; }
+    if (g.pots) { for (let i = 0; i < potE.length; i++) { const v = potVal(potE[i], i); if (!(v >= 0)) { toast(tl('Enter 0 or more', 'ใส่ 0 ขึ้นไป')); return; } if ($('pv' + i) && v !== potE[i].amt) potE[i].p.once = { pay, v }; potE[i].e.amount = v; } }
+    const todo = g.entries.filter(e => !done(e.tag.slice(tag('').length)) && e.amount > 0);
+    for (const e of todo) { const v = C.validate(ST, e); if (!v.ok) { toast(tr(v.errors[0].msg)); return; } }
+    todo.forEach(e => commit(e, { quiet: true }));
+    toast(tl(`Step ${n + 1} recorded`, `จดขั้นที่ ${n + 1} แล้ว`)); renderPlan(); });
+  $('alloc').querySelectorAll('[data-undo]').forEach(b => b.onclick = () => { const n = +b.dataset.undo, g = G[n];
+    if (n === 0 && G.slice(1).some(gSome)) { toast(tl('Undo the later steps first', 'เลิกทำขั้นหลังก่อน')); return; }
+    ST.entries = ST.entries.filter(e => !g.keys.some(k => e.tag === tag(k) || (e.tag || '').startsWith(tag(k) + ':'))); persist(); toast(tl('Step undone', 'เลิกทำแล้ว')); renderPlan(); });
+  // typing a pocket amount updates the total in place (no redraw, so a tap on the button right after is not lost)
+  const potVal = (x, i) => { const f = $('pv' + i); if (!f) return x.amt; const v = f.value.trim() === '' ? 0 : C.toSatang(f.value); return v >= 0 ? v : NaN; };
+  const mi = G.findIndex(g => g.pots), paintMake = () => { if (mi < 0) return; const t = potE.reduce((a, x, i) => a + (potVal(x, i) || 0), 0), card = $('alloc').children[mi];
+    card.querySelector('.ph .num').textContent = '฿' + fm0(t); const b = card.querySelector('[data-step]'); if (b && !potE.some(x => done(x.p.id))) b.textContent = tl(`Done: I moved ฿${fm0(t)}`, `โอนแล้ว ฿${fm0(t)}`); };
+  potE.forEach((x, i) => { const f = $('pv' + i); if (!f) return; f.oninput = paintMake;
+    f.onchange = () => { const v = potVal(x, i); if (!(v >= 0)) { toast(tl('Enter 0 or more', 'ใส่ 0 ขึ้นไป')); return; } if (v === x.amt) return; x.p.once = { pay, v }; persist(); }; });
+  $('doneCount').textContent = `${G.filter(gDone).length} / ${G.length}`;
 }
 
 // ---------- SETTINGS ----------

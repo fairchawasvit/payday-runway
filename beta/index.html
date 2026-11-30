@@ -10,8 +10,9 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
+.pstep{background:var(--surface);border-radius:16px;padding:14px 16px;margin-bottom:10px;display:flex;flex-direction:column;gap:10px}.pstep .ph{display:flex;gap:10px;align-items:flex-start}.pstep .pn{flex:0 0 28px;height:28px;border-radius:99px;background:var(--raise);display:grid;place-items:center;font-weight:600}.pstep.done .pn{background:var(--credit);color:#fff}.pstep .pt{flex:1;font-weight:600}.pstep .pt small{display:block;font-weight:400;font-size:13px;color:var(--ink-2);margin-top:2px}.pstep.done{opacity:.75}.ppots{display:flex;flex-direction:column}.pp{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.pp span{flex:1;min-width:0}.pp small{display:block;font-size:12px;color:var(--ink-3)}.pp .field{width:96px;text-align:right}
+.cpfold{margin:4px 0 8px}.cpfold>summary{list-style:none;cursor:pointer;padding:12px 0;color:var(--ink-2);font-size:14px;min-height:44px}.cpfold>summary::-webkit-details-marker{display:none}
 .pmode{grid-column:1/-1;display:flex;gap:6px}.pmode button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 6px;font-size:13px;min-height:44px;white-space:normal}.pmode button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
-#makeAll{margin:0 0 10px;width:100%}
 .sl{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}.sl .sd{color:var(--ink-3);flex:0 0 52px}.sl .sn{flex:1;min-width:0}.sl .sv{text-align:right;display:flex;flex-direction:column}.sl .sv small{font-size:12px;color:var(--ink-3)}
 .offg{width:100%;border:0;background:none;text-align:left;padding:12px 0;color:var(--ink-2);font-size:13px;min-height:44px}.offl .sl{opacity:.6}
 #saCyc{flex-wrap:nowrap;overflow-x:auto}#saCyc .chip{flex:0 0 auto}
@@ -880,7 +881,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
   <!-- SPLIT -->
   <section class="screen" id="s-plan" hidden>
     <div class="top"><div><h1 data-en="Salary plan" data-th="แผนเงินเดือน">Salary plan</h1><div class="cycle" id="cpSub"></div></div><button class="lang" data-back data-en="Back" data-th="กลับ">Back</button></div>
-    <div class="cplan" id="cyclePlan"></div>
+    <details class="cpfold"><summary data-en="Budgets for this cycle ›" data-th="งบหมวดรอบนี้ (แก้ได้) ›">Budgets for this cycle ›</summary><div class="cplan" id="cyclePlan"></div></details>
     <div class="sec" style="margin-top:8px"><h2><span class="h" data-en="Move the salary" data-th="โอนเงินเดือน">Move the salary</span><span id="planSub"></span></h2></div>
     <div class="ledger" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
       <div class="split" id="splitBar"></div>
@@ -889,8 +890,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     <div class="ledger"><div class="ln"><span class="k" data-en="MAKE money goes from" data-th="โอนเข้า MAKE จากบัญชี">MAKE money goes from</span><select class="sel" id="makeVia" aria-label="MAKE money goes from"></select></div></div>
     <p class="msg warn" id="planOld" hidden></p>
     <p class="hint" id="planHint"></p>
-    <div class="ledger" id="alloc"></div>
-    <button class="btn" id="makeAll" hidden></button>
+    <div id="alloc"></div>
     <div class="legend"><span data-en="Done" data-th="เสร็จแล้ว">Done</span><b class="num" id="doneCount"></b></div>
   </section>
 
