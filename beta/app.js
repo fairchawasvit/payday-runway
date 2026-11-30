@@ -287,7 +287,7 @@ function home() {
   const waitPay = (() => { const p = planPay(); return p <= ST.today && p >= cyc.start && !salaryIn(p) && !ST.entries.some(e => e.type === 'income' && e.cat === 'salary' && e.date >= cyc.start && e.date <= ST.today); })();
   if (r.safe < 0 && waitPay) {
     $('perDay').innerHTML = `<b>${tl('Waiting for salary', 'รอเงินเดือนเข้า')}</b>`;
-    $('heroWhy').innerHTML = `<span>${esc(tl(`This cycle's salary ฿${fm0(ST.salary || 0)} is not recorded yet. When it arrives, split it from To do and this turns positive.`, `ยังไม่ได้จดเงินเดือนรอบนี้ ฿${fm0(ST.salary || 0)} พอเงินเข้า กดแบ่งเงินในต้องจัดการ ตัวเลขจะกลับเป็นบวก`))}</span>`;
+    $('heroWhy').innerHTML = `<span>${esc(tl(`This cycle's salary ฿${fm0(ST.salary || 0)} is not recorded yet. When it arrives, record it with + and this turns positive.`, `ยังไม่ได้จดเงินเดือนรอบนี้ ฿${fm0(ST.salary || 0)} พอเงินเข้า จดด้วยปุ่ม + ตัวเลขจะกลับเป็นบวก`))}</span>`;
   } else
   $('perDay').innerHTML = r.safe < 0 ? `<b style="color:#ff9b85">${r.safe + r.reserved >= 0 ? tl('Bills set aside are more than you have', 'บิลที่กันไว้มากกว่าเงินที่มี') : tl('Short this cycle', 'รอบนี้เงินไม่พอ')}</b>` : tl(`<span class="num">฿${fm0(Math.max(0, r.perDay))}</span> a day`, `วันละ <span class="num">฿${fm0(Math.max(0, r.perDay))}</span>`);
   { const spentToday = ST.entries.filter(e => e.type === 'expense' && e.date === ST.today && !C.isPot(e.from) && !e.bill).reduce((t, e) => t + C.myShare(e), 0);
@@ -333,7 +333,7 @@ function home() {
   r.bills.filter(x => x.left > 0).forEach(x => T.push({ id: 'bill', ico: 'i-bolt',
     t: tl(`${billName(x)} not paid yet this cycle`, `${billName(x)} ยังไม่จ่ายรอบนี้`) + (x.paidUntil ? tl(` (paid ahead ran out ${ymL(x.paidUntil)})`, ` (จ่ายล่วงหน้าหมดแล้ว ${ymL(x.paidUntil)})`) : ''),
     sub: x.reserve ? tl(`฿${fm(x.left)} set aside`, `กันเงินไว้แล้ว ฿${fm(x.left)}`) : tl(`฿${fm(x.left)} from its pocket`, `฿${fm(x.left)} จ่ายจากกอง`), btn: tl('Paid now', 'จ่ายแล้ว · หักเงิน'),
-    fn: () => { if (x.to) { F = { ...blankForm(), type: 'transfer', bill: x.id, tFrom: x.from, tTo: x.to, amount: (x.left / 100).toFixed(2) }; return go('add'); } F = { ...blankForm(), type: 'expense', bill: x.id, cat: x.cat, amount: (x.left / 100).toFixed(2), ...(C.isPot(x.from) ? { from: 'POT', pot: x.from.slice(4) } : { from: x.from }) }; go('add'); },
+    fn: () => payBill(x),
     btn2: tl('Paid before the app', 'จ่ายก่อนใช้แอป'),
     fn2: () => attempt({ type: 'expense', date: ST.today, amount: x.left, from: x.from, cat: x.cat, bill: x.id, off: true },
       { msg: tl(`${billName(x)} marked paid. No money moved. Undo in History.`, `${billName(x)} จ่ายแล้ว ไม่หักเงินในบัญชี ยกเลิกได้ในประวัติ`) }) && home() }));
@@ -349,11 +349,11 @@ function home() {
     sub: v > 0 ? tl('Tap Got it, then change the amount if they paid part', 'กด ได้คืน แล้วแก้ยอดได้ถ้าคืนไม่ครบ') : tl('Tap Paid, then change the amount if you paid part', 'กด จ่ายแล้ว แล้วแก้ยอดได้ถ้าจ่ายไม่ครบ'), btn: v > 0 ? tl('Got it', 'ได้คืน') : tl('Paid', 'จ่ายแล้ว'),
     fn: () => { const amount = (Math.abs(v) / 100).toFixed(2); F = v > 0 ? { ...blankForm(), type: 'income', incCat: '__repay', repay: k, amount } : { ...blankForm(), type: 'transfer', tFrom: ST.spendTo, tTo: 'person:' + k, amount }; go('add'); } }));
   { const pay = planPay(), salDone = salaryIn(pay);
-    if ((r.daysLeft <= 2 || pay <= ST.today) && !salDone) T.unshift({ id: 'plan', ico: 'i-split', t: pay <= ST.today ? tl(`Salary for the cycle from ${dl(pay)} in yet? Split it when it is`, `เงินเดือนรอบ ${dl(pay)} เข้าหรือยัง? เข้าแล้วกดแบ่งเงิน`) : tl(`New cycle ${dl(pay)}: split your salary when it arrives`, `รอบใหม่เริ่ม ${dl(pay)} · เงินเดือนเข้าแล้วกดแบ่งเงิน`),
+    if ((r.daysLeft <= 2 || pay <= ST.today) && !salDone) T.unshift({ id: 'plan', ico: 'i-split', t: pay <= ST.today ? tl(`Payday ${dl(pay)}: see what to move`, `วันเงินเดือนเข้า ${dl(pay)} · ดูสิ่งที่ต้องโอน`) : tl(`New cycle ${dl(pay)}: see what to move when salary arrives`, `รอบใหม่เริ่ม ${dl(pay)} · เงินเดือนเข้าแล้วดูสิ่งที่ต้องโอน`),
       sub: tl(`฿${fm(ST.salary)} into ${acct(ST.salaryTo)}`, `฿${fm(ST.salary)} เข้า ${acct(ST.salaryTo)}`), btn: tl('Open', 'เปิด'), fn: () => go('plan') }); }
-  { const pay = planPay(), m = makeLeft(pay);
-    if (salaryIn(pay) && m.n) T.unshift({ id: 'make', ico: 'i-pig', t: tl(`Move ฿${fm0(m.total)} into MAKE (${m.n} pockets)`, `โอนเข้า MAKE ฿${fm0(m.total)} (${m.n} กอง)`),
-      sub: m.list.slice(0, 3).map(x => `${pn(x.p)} ${fm0(x.amt)}`).join(' · ') + (m.n > 3 ? ' …' : ''), btn: tl('Open', 'เปิด'), fn: () => go('plan') }); }
+  { const pay = planPay(), left = salaryIn(pay) ? planLeft(pay) : [];
+    if (left.length) T.unshift({ id: 'make', ico: 'i-pig', t: tl(`Salary is in · ${left.length} more to move`, `เงินเดือนเข้าแล้ว · ยังต้องโอนอีก ${left.length} รายการ`),
+      sub: left.join(' · '), btn: tl('Open', 'เปิด'), fn: () => go('plan') }); }
   { const pv = openPrevCycle(); if (pv) T.unshift({ id: 'close', ico: 'i-split', t: tl(`Cycle ${dl(pv.start)} – ${dl(pv.end)} not closed yet`, `ยังไม่ได้ปิดรอบ ${dl(pv.start)} – ${dl(pv.end)}`),
       sub: tl('Move what was left, or skip', 'โอนเงินที่เหลือ หรือกดข้าม'), btn: tl('Close', 'ปิดรอบ'), fn: () => $('endCard').scrollIntoView({ behavior: 'smooth', block: 'center' }) }); }
   { const bal = C.balances(ST), mo = ST.today.slice(0, 7), nx = C.addMonths(mo, 1);
@@ -384,15 +384,23 @@ function home() {
 }
 // end-of-cycle card: last 2 days of a cycle, or the first 5 days of the next, until the leftover is moved (or dismissed when there is none)
 // a transfer you recorded yourself with + (no plan tag) counts as that plan step, so the plan never asks for it twice
-function manualMove(pay, from, to) {
-  const end = C.addDays(pay, 14);
-  return ST.entries.find(e => e.type === 'transfer' && !e.tag && e.from === from && e.to === to && e.date >= C.addDays(pay, -3) && e.date <= end);
+function payBill(x) { const amount = ((x.left || x.amount) / 100).toFixed(2);
+  F = x.to ? { ...blankForm(), type: 'transfer', bill: x.id, tFrom: x.from, tTo: x.to, amount }
+    : { ...blankForm(), type: 'expense', bill: x.id, cat: x.cat, amount, ...(C.isPot(x.from) ? { from: 'POT', pot: x.from.slice(4) } : { from: x.from }) };
+  go('add'); }
+// the salary-plan lines not fully recorded yet (after the salary itself is in)
+function planLeft(pay) {
+  const IN = ST.salaryTo, OUT = ST.spendTo, out = [], got = C.salaryProgress(ST, { pay, IN, OUT }), end = cyc(pay).end.slice(0, 7);
+  if (IN !== OUT) { const keep = (ST.bills || []).filter(b => b.from === IN && !(b.paidUntil && end <= b.paidUntil) && !(b.until && end > b.until)).reduce((s, b) => s + b.amount, 0);
+    const need = (got.salary.reduce((a, e) => a + e.amount, 0) || C.planFor(ST, pay).salary) - keep - got.move.reduce((a, e) => a + e.amount, 0); if (need > 0) out.push(`${acct(IN)} → ${acct(OUT)} ฿${fm0(need)}`); }
+  const m = makeLeft(pay); if (m.n) out.push(`${acct(OUT)} → MAKE ฿${fm0(m.total)}`);
+  return out;
 }
 // what is still to move into MAKE for this payday (same amounts as the salary plan)
 function makeLeft(pay) {
-  const tag = k => `plan:${pay}:${k}`, done = k => ST.entries.some(e => e.tag === tag(k) || (e.tag || '').startsWith(tag(k) + ':')) || !!ST.pots.find(p => p.id === k) && !!manualMove(pay, ST.makeFrom && liveAccts().includes(ST.makeFrom) ? ST.makeFrom : ST.salaryTo, 'pot:' + k);
-  const bal = C.balances({ ...ST, entries: ST.entries.filter(e => !(e.tag || '').startsWith(`plan:${pay}:`)) });
-  const list = ST.pots.filter(p => !p.arch && !done(p.id)).map(p => ({ p, amt: monthly(p, bal['pot:' + p.id] || 0, pay) })).filter(x => x.amt > 0);
+  const got = C.salaryProgress(ST, { pay, IN: ST.salaryTo, OUT: ST.spendTo, pots: ST.pots.filter(p => !p.arch).map(p => p.id) });
+  const mine = new Set(Object.values(got.pots).flat().map(e => e.id)), bal = C.balances({ ...ST, entries: ST.entries.filter(e => !mine.has(e.id)) });
+  const list = ST.pots.filter(p => !p.arch).map(p => ({ p, amt: monthly(p, bal['pot:' + p.id] || 0, pay) - (got.pots[p.id] || []).reduce((a, e) => a + e.amount, 0) })).filter(x => x.amt > 0);
   return { list, n: list.length, total: list.reduce((t, x) => t + x.amt, 0) };
 }
 // the cycle before this one, when it had entries and was never closed or skipped
@@ -690,9 +698,9 @@ function bindRows(root) {
 // ---------- ADD / EDIT ----------
 const blankForm = () => ({ type: 'expense', amount: '', from: ST.spendTo, pot: '', cat: 'food', place: '', note: '', date: ST.today, split: [], custom: {}, to: ST.spendTo, incCat: 'salary', tFrom: ST.salaryTo, tTo: ST.spendTo, bill: '', editingId: null, confirmed: false });
 let F = blankForm();
-function startEdit(id) {
+function startEdit(id, back) {
   const e = ST.entries.find(x => x.id === id); if (!e) return;
-  F = { ...blankForm(), type: e.type, amount: (e.amount / 100).toFixed(2), date: e.date, note: e.note || '', editingId: id };
+  F = { ...blankForm(), type: e.type, amount: (e.amount / 100).toFixed(2), date: e.date, note: e.note || '', editingId: id, back };
   if (e.type === 'expense') { Object.assign(F, { from: C.isPot(e.from) ? 'POT' : e.from, pot: C.isPot(e.from) ? e.from.slice(4) : '', cat: e.cat, place: e.place || '' });
     F.split = (e.shares || []).map(s => s.p); F.custom = Object.fromEntries((e.shares || []).map(s => [s.p, (s.amount / 100).toFixed(2)])); F.bill = e.bill || ''; }
     F.pre = !!e.pre; F.off = !!e.off;
@@ -728,7 +736,7 @@ const withCur = (list, cur) => (cur && !list.includes(cur) ? [...list, cur] : li
 const ACCTS_SPEND = () => withCur([...liveAccts().filter(k => !C.isInvest(ST, k)), ...liveCards(), 'POT'], F.from); // investments are moved with Transfer, never spent from
 const ACCTS_MOVE = () => {
   const b = C.balances(ST), people = Object.keys(b).filter(k => C.isPerson(k) && b[k]).concat(friendList().map(p => 'person:' + p));
-  return [...new Set([...liveAccts(), ...(b.DIME ? ['DIME'] : []), ...ST.pots.filter(p => !p.arch).map(p => 'pot:' + p.id), ...liveCards(), ...people, F.tFrom, F.tTo])];
+  return [...new Set([...liveAccts(), ...(b.DIME ? ['DIME'] : []), ...ST.pots.filter(p => !p.arch).map(p => 'pot:' + p.id), ...liveCards(), ...people, F.tFrom, F.tTo])].filter(a => a && a !== '__make');
 };
 function seg(el, items, cur, onPick) {
   const cls = el.classList.contains('chips') ? ' class="chip"' : '';
@@ -869,7 +877,7 @@ $('qsDone').onclick = closeSheet;
 $('qSheet').onclick = ev => { if (ev.target === $('qSheet')) closeSheet(); };
 // one keypad for every entry type: edits F.amount, then redraws
 let PAD = true, padF = null; // keypad sheet open?
-function setPad(open) { PAD = open; renderAdd(); }
+function setPad(open) { if (open && F.type === 'transfer' && F.tTo === MK) return; PAD = open; renderAdd(); }
 function drawPad(el, after) {
   el.innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map(k => `<button type="button" class="${k === 'del' ? 'fn' : ''}" data-k="${k}" aria-label="${k === 'del' ? tl('Delete', 'ลบ') : k}">${k === 'del' ? '<svg class="i" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6"/></svg>' : k}</button>`).join('');
   el.querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -920,7 +928,33 @@ $('amt').addEventListener('click', () => { if ($('amt').readOnly) setPad(true); 
 const dateLbl = () => `${tl('Date', 'วันที่')} <b>${esc(F.date === ST.today ? tl('Today', 'วันนี้') : F.date === C.addDays(ST.today, -1) ? tl('Yesterday', 'เมื่อวาน') : dl(F.date))}</b>${isPre() ? ' · ' + tl('not deducted', 'ไม่หักยอด') : ''}`;
 const owedToMe = () => Object.entries(C.safeToSpend(ST, ST.today).people).filter(([, v]) => v > 0);
 // Income and Move: same layout as Spend (amount, chips, choices, save)
+// MAKE split: one save = one move per pocket (same date, same group id)
+const MK = '__make', mkName = () => tl('MAKE · split into pockets', 'MAKE · แบ่งเข้ากอง');
+const splitPots = () => ST.pots.filter(p => !p.arch);
+const splitEntries = () => splitPots().map(p => ({ p, v: String((F.potSplit || {})[p.id] || '').trim() === '' ? 0 : C.toSatang(F.potSplit[p.id]) }))
+  .filter(x => x.v !== 0).map(x => ({ type: 'transfer', date: F.date, amount: x.v, from: F.tFrom, to: 'pot:' + x.p.id, ...(F.note.trim() ? { note: F.note.trim() } : {}) }));
+function checkSplit() { const list = splitEntries();
+  if (list.some(e => !(e.amount > 0))) return { list, err: tl('Amounts must be more than 0', 'ยอดต้องมากกว่า 0') };
+  if (!list.length) return { list, err: tl('Enter an amount for at least one pocket', 'ใส่เงินอย่างน้อย 1 กอง') };
+  if (C.isPot(F.tFrom)) return { list, err: tl('Pick an account to move from', 'เลือกบัญชีต้นทาง') };
+  let st = ST, warn = ''; for (const e of list) { const v = C.validate(st, e); if (!v.ok) return { list, err: tr(v.errors[0].msg) }; if (!warn && v.warnings.length) warn = tr(v.warnings[0].msg); st = { ...st, entries: [...st.entries, { ...e, id: -1 - st.entries.length }] }; }
+  return { list, err: '', warn }; }
+function paintSplit() { const { list, err, warn } = checkSplit(), sum = list.reduce((a, e) => a + (e.amount > 0 ? e.amount : 0), 0);
+  $('qv').textContent = fmAmt(sum ? (sum / 100).toFixed(2) : '');
+  $('qHint').textContent = err || (warn ? '⚠ ' + warn : tl('Check each pocket, then tap Save', 'ตรวจยอดแต่ละกอง แล้วกดบันทึก'));
+  $('qSave').disabled = !!err; $('qSave').textContent = err ? tl('Save', 'บันทึก') : tl(`Save ${list.length} moves ฿${fm(sum)}`, `บันทึก ${list.length} รายการ ฿${fm(sum)}`); }
+function renderSplit() {
+  $('qFrom').innerHTML = `${tl('From', 'จาก')} <b>${esc(acct(F.tFrom))}</b>`; $('qTo').hidden = false; $('qTo').innerHTML = `${tl('To', 'ไป')} <b>${esc(mkName())}</b>`;
+  $('qDate').innerHTML = dateLbl(); $('qMore').hidden = false; $('qMore').innerHTML = F.note.trim() ? `<b>${tl('Note', 'โน้ต')}: ${esc(F.note.trim())}</b>` : tl('+ Note', '+ โน้ต');
+  $('qAfter').innerHTML = F.fromPlan ? `<span class="pill">${tl('From the salary plan', 'จากแผนเงินเดือน')}</span>` : '';
+  const bal = C.balances(ST);
+  $('qCats').hidden = false; $('qCats').classList.remove('ready');
+  $('qCats').innerHTML = `<div class="qsplit"><p class="qhint">${tl('Amount for each pocket · changes here are for this time only', 'ใส่เงินแต่ละกอง · แก้ตรงนี้มีผลครั้งนี้เท่านั้น')}</p>` + splitPots().map(p => `<label class="pp"><span>${esc(pn(p))}<small>${tl('now', 'ตอนนี้มี')} ฿${fm0(bal['pot:' + p.id] || 0)}</small></span><input class="field" type="number" inputmode="decimal" min="0" step="0.01" data-sp="${esc(p.id)}" value="${esc((F.potSplit || {})[p.id] || '')}" placeholder="0" aria-label="${esc(pn(p))}"></label>`).join('') + `</div>`;
+  $('qCats').querySelectorAll('[data-sp]').forEach(i => i.oninput = () => { (F.potSplit ||= {})[i.dataset.sp] = i.value; paintSplit(); });
+  PAD = false; $('s-add').classList.remove('padon'); paintSplit(); $('qSheetPad').classList.add('off');
+}
 function renderQuickIO() {
+  if (F.type === 'transfer' && F.tTo === MK) return renderSplit();
   const isI = F.type === 'income', repay = isI && F.incCat === '__repay', amt = C.toSatang(F.amount || 0), now = C.safeToSpend(ST, ST.today).safe;
   $('qv').textContent = fmAmt(F.amount);
   const ready = amt > 0 && (!repay || F.repay) && (isI || F.tFrom !== F.tTo);
@@ -929,6 +963,7 @@ function renderQuickIO() {
     $('qAfter').innerHTML = then === now ? tl('Safe to spend stays the same', 'ยอดใช้ได้จริงไม่เปลี่ยน') : `${tl('Safe to spend after this', 'หลังจดแล้วใช้ได้จริง')} <b class="num ${then < 0 ? 'neg' : ''}">${then < 0 ? '−' : ''}฿${fm(Math.abs(then))}</b>`;
   } else $('qAfter').innerHTML = `${tl('Safe to spend now', 'ใช้ได้จริงตอนนี้')} <b class="num">${now < 0 ? '−' : ''}฿${fm(Math.abs(now))}</b>`;
   $('qFrom').innerHTML = isI ? `${tl('Into', 'เข้า')} <b>${esc(acct(F.to))}</b>` : `${tl('From', 'จาก')} <b>${esc(acct(F.tFrom))}</b>`;
+  if (F.fromPlan) $('qAfter').innerHTML = `<span class="pill">${tl('From the salary plan', 'จากแผนเงินเดือน')}</span> ` + $('qAfter').innerHTML;
   $('qTo').hidden = isI; $('qTo').innerHTML = `${tl('To', 'ไป')} <b>${esc(acct(F.tTo))}</b>`;
   $('qDate').innerHTML = dateLbl();
   $('qMore').hidden = repay;
@@ -965,9 +1000,18 @@ function askExtra({ amt, to }) {
   if (!pots.length) return;
   sheet(tl(`New money ฿${fm(amt)}: what is it for?`, `เงินเข้าใหม่ ฿${fm(amt)} จะใช้ทำอะไร`), [['__keep', tl('Keep it to spend (already counted)', 'เก็บไว้ใช้ (นับเป็นเงินใช้ได้แล้ว)')], ['', tl('Or put it in a pocket', 'หรือโอนเข้ากอง')], ...pots.map(p => ['pot:' + p.id, pn(p)])], '__keep', k => {
     closeSheet(); if (k === '__keep' || !k) return;
-    attempt({ type: 'transfer', date: ST.today, amount: amt, from: to, to: k }, { msg: tl(`Moved ฿${fm(amt)} to ${acct(k)}. Move it in MAKE too.`, `โอน ฿${fm(amt)} เข้า ${acct(k)} แล้ว · อย่าลืมโอนในแอป MAKE ด้วย`) }); renderAdd(); });
+    attempt({ type: 'transfer', date: ST.today, amount: amt, from: to, to: k, xtra: true }, { msg: tl(`Moved ฿${fm(amt)} to ${acct(k)}. Move it in MAKE too.`, `โอน ฿${fm(amt)} เข้า ${acct(k)} แล้ว · อย่าลืมโอนในแอป MAKE ด้วย`) }); renderAdd(); });
 }
+function saveSplit() { const { list, err, warn } = checkSplit(); if (err) { toast(err); return; }
+  if (warn && !F.splitOk) { F.splitOk = true; toast(tl('Check the warning, then tap Save again', 'ตรวจคำเตือน แล้วกดบันทึกอีกครั้ง')); return; }
+  const g = Date.now(), undos = [];
+  for (const e of list) { commit({ ...e, grp: g }, { quiet: true }); undos.push(undoStack); }
+  undoStack = () => undos.slice().reverse().forEach(u => u());
+  const sum = list.reduce((a, e) => a + e.amount, 0), back = F.fromPlan;
+  toast(tl(`Saved ${list.length} moves into MAKE ฿${fm(sum)}. Move it in the MAKE app too.`, `บันทึกโอนเข้า MAKE ${list.length} กอง ฿${fm(sum)} แล้ว · อย่าลืมโอนในแอป MAKE ด้วย`), true);
+  F = { ...blankForm(), type: 'transfer' }; if (back) go('plan'); else renderAdd(); }
 function quickSaveIO() {
+  if (F.type === 'transfer' && F.tTo === MK) return saveSplit();
   const e = buildEntry(), v = C.validate(ST, e);
   if (!v.ok) { toast(tr(v.errors[0].msg)); return; }
   if (v.warnings.length) { F.full = true; renderAdd(); scrollTo(0, 0); return; }
@@ -979,7 +1023,7 @@ function quickSaveIO() {
   if (extra > 0) { const gift = { type: 'income', date: F.date, amount: extra, to: F.to, cat: 'other-in', note: tl(`${person(F.repay)} gave extra`, `${person(F.repay)}ให้เพิ่ม`) };
     const first = undoStack; commit(gift, { msg: tl(`Saved: ฿${fm(e.amount)} paid back + ฿${fm(extra)} extra as income`, `บันทึกแล้ว: คืน ฿${fm(e.amount)} + ให้เพิ่ม ฿${fm(extra)} (รายรับ)`) });
     const second = undoStack; undoStack = () => { second(); first(); }; }
-  F = { ...blankForm(), type: F.type, incCat: F.incCat === '__repay' ? 'salary' : F.incCat }; renderAdd();
+  const back = F.fromPlan; F = { ...blankForm(), type: F.type, incCat: F.incCat === '__repay' ? 'salary' : F.incCat }; if (back) go('plan'); else renderAdd();
 }
 function quickSave(cat) {
   if (!(C.toSatang(F.amount || 0) > 0) || !cat) return;
@@ -992,7 +1036,8 @@ function quickSave(cat) {
 $('qSave').onclick = () => (F.type === 'expense' ? quickSave(F.qcat || (F.bill ? F.cat : '')) : quickSaveIO());
 const moveOpts = all => { const list = ACCTS_MOVE().filter(a => all || !C.isCard(a)), out = [];
   for (const [h, test] of [[tl('Accounts', 'บัญชี'), a => !C.isPot(a) && !C.isCard(a) && !C.isPerson(a)], [tl('Pockets', 'กอง'), C.isPot], [tl('Card bill', 'จ่ายบิลบัตร'), C.isCard], [tl('People', 'เพื่อน / คนที่ค้างกัน'), C.isPerson]]) {
-    const g = list.filter(test); if (g.length) out.push(['', h], ...g.map(a => [a, acct(a)])); }
+    const g = list.filter(test), mk = all && test === C.isPot && splitPots().length > 1 ? [[MK, mkName()]] : [];
+    if (g.length) out.push(['', h], ...mk, ...g.map(a => [a, acct(a)])); }
   return out; };
 $('qTo').onclick = () => sheet(tl('To', 'ไปที่'), moveOpts(true), F.tTo, k => { F.tTo = k; closeSheet(); });
 $('qFrom').onclick = () => F.type === 'income' ? sheet(tl('Into', 'เข้าบัญชี'), withCur(liveAccts(), F.to).map(a => [a, acct(a)]), F.to, k => { F.to = k; closeSheet(); })
@@ -1053,14 +1098,14 @@ const endTour = () => { $('tour').hidden = true; try { localStorage.setItem('tou
 $('tNext').onclick = () => (tourAt < window.TOUR.length - 1 ? showTour(tourAt + 1) : endTour());
 $('tSkip').onclick = endTour;
 $('tourAgain').onclick = () => { go('home'); showTour(0); };
-$('cancelEdit').onclick = () => { F = blankForm(); go('hist'); };
+$('cancelEdit').onclick = () => { const back = F.back; F = blankForm(); go(back || 'hist'); };
 $('save').onclick = () => {
   const e = buildEntry(), v = C.validate(ST, e, { editingId: F.editingId });
   if (!v.ok) { renderAdd(); return; }
   if (v.warnings.length && !F.confirmed) { F.confirmed = true; $('save').textContent = tl('Save anyway', 'บันทึกต่อ'); return; }
   if (e.type === 'expense' && e.place && !ST.places.some(p => p.n.toLowerCase() === e.place.toLowerCase()) && !C.isPot(e.from) && !C.isPerson(e.from)) ST.places.unshift({ n: e.place, c: e.cat, s: e.from });
-  const wasEdit = F.editingId; commit(e, { editingId: F.editingId });
-  F = blankForm(); go(wasEdit ? 'hist' : 'home');
+  const wasEdit = F.editingId, back = F.back; commit(e, { editingId: F.editingId });
+  F = blankForm(); go(back || (wasEdit ? 'hist' : 'home'));
 };
 
 // ---------- HISTORY ----------
@@ -1146,7 +1191,7 @@ function renderSum() {
 
 // ---------- SPLIT SALARY (each tick records a real transfer) ----------
 const nextPay = () => C.addDays(cyc(ST.today).end, 1);
-const salaryIn = pay => ST.entries.some(e => e.tag === `plan:${pay}:salary`);
+const salaryIn = pay => C.salaryProgress(ST, { pay, IN: ST.salaryTo, OUT: ST.spendTo }).salary.length > 0;
 // The payday the split screen works on: for the first 10 days of a cycle, the payday that started it
 // (so late pay and unfinished transfers can still be ticked); after that, the next one.
 function planPay() { const c = cyc(ST.today); return C.daysBetween(c.start, ST.today) <= 10 && c.start > (ST.startDate || '') ? c.start : C.addDays(c.end, 1); }
@@ -1179,11 +1224,27 @@ function potLine(p, have, from) {
 }
 // ---------- CYCLE PLAN (salary · pockets · bills · categories for one cycle) ----------
 // Defaults live on state (salary, cats[].b, pots[].monthly); edits here for one cycle go to state.cyclePlans[start].
+const planCardHTML = (sal, plan) => { const d = sal - plan;
+  return `<div><span class="k">${tl(`Salary ${fm0(sal)} · plan ${fm0(plan)}`, `เงินเดือน ${fm0(sal)} · แผน ${fm0(plan)}`)}</span><b>${d < 0 ? tl('Over ', 'เกิน ') : d > 0 ? tl('Left ', 'เหลือ ') : ''}฿${fm0(Math.abs(d))}</b></div>
+  <span class="k" style="text-align:right">${d === 0 ? tl('Exactly the salary', 'พอดีเงินเดือน') : d < 0 ? tl('Lower a line below', 'ลดบางรายการด้านล่าง') : tl('Not planned yet', 'ยังไม่ได้วางแผน')}<br><small>${tl('Extra money not counted', 'ไม่นับเงินพิเศษ')}</small></span>`; };
 const assignHTML = left => `<div><span class="k">${tl('Left to assign', 'เหลือให้แบ่ง')}</span><b>${left < 0 ? '−' : ''}฿${fm0(Math.abs(left))}</b></div>
   <span class="k" style="text-align:right">${left === 0 ? tl('All assigned', 'แบ่งครบแล้ว') : left < 0 ? tl('Over by this much', 'แบ่งเกินไป') : tl('Must reach 0', 'ต้องเป็น 0 ถึงจะครบ')}</span>`;
+// each bill for the cycle shown on the plan: paid (tap to see the entry), paid ahead, finished, or not paid (tap to record)
+function billRows(start) {
+  const c = cyc(ST.today), S = C.billStatus(ST, ST.today); // bills of the cycle we are in, the same one + records into
+  return S.map(x => { const paid = ST.entries.filter(e => e.bill === x.id && e.date >= c.start && e.date <= c.end).sort((a, b) => a.date.localeCompare(b.date)), last = paid[paid.length - 1];
+    const st = x.prepaid ? `✓ ${tl(`Paid ahead until ${ymL(x.paidUntil)}`, `จ่ายล่วงหน้าถึง ${ymL(x.paidUntil)}`)}`
+      : x.ended ? tl(`Finished (last month ${ymL(x.until)})`, `จบแล้ว (จ่ายถึง ${ymL(x.until)})`)
+      : !x.left ? `✓ ${x.to ? tl('Moved', 'โอนแล้ว') : tl('Paid', 'จ่ายแล้ว')} ${last ? dl(last.date) : ''}${last && last.off ? tl(' · outside the app', ' · จ่ายนอกแอป') : ''}`
+      : paid.length ? `◐ ${tl(`Paid ฿${fm0(x.paid)} · ฿${fm0(x.left)} left`, `จ่ายแล้ว ฿${fm0(x.paid)} · เหลือ ฿${fm0(x.left)}`)}` : `○ ${tl(`Not paid yet ฿${fm0(x.left)}`, `ยังไม่จ่าย ฿${fm0(x.left)}`)}`;
+    const ok = x.prepaid || x.ended || !x.left;
+    const act = last && ok && !x.prepaid ? `data-bsee="${last.id}"` : !ok ? `data-bpay="${esc(x.id)}"` : '';
+    return `<${act ? 'button type="button"' : 'div'} class="ln bstat${ok ? ' ok' : ''}" ${act}><span class="k">${esc(billName(x))}<small>${esc(st)}</small></span><span class="num">${fm0(x.amount)}${act ? ' ›' : ''}</span></${act ? 'button' : 'div'}>`; }).join('')
+    || `<div class="ln"><span class="k">${tl('No monthly bills', 'ไม่มีบิลประจำ')}</span></div>`;
+}
 function renderCyclePlan() {
   const start = planPay(), c = cyc(start), P = C.planFor(ST, start), ov = (ST.cyclePlans || {})[start] || {}, ovc = ov.cats || {};
-  const extra = C.extraIncome(ST, c), bal = C.balances(ST), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  const bal = C.balances(ST), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   const pots = ST.pots.filter(p => !p.arch && p.id !== 'cashflow'), cats = ST.cats.filter(x => !x.arch);
   const bills = (ST.bills || []).filter(b => !C.isPot(b.from));
   const v = n => n / 100;
@@ -1196,18 +1257,17 @@ function renderCyclePlan() {
     <div class="ledger"><div class="ln"><span class="k">${tl('Salary this cycle', 'เงินเดือนรอบนี้')}<small>${tl('Usual', 'ค่าปกติ')} ฿${fm0(ST.salary)}</small></span>
       <input class="field${ov.salary != null && ov.salary !== ST.salary ? ' ch' : ''}" id="cpSal" type="number" inputmode="decimal" min="0" step="0.01" value="${v(P.salary)}" aria-label="${tl('Salary this cycle', 'เงินเดือนรอบนี้')}"></div></div>
     <div class="assign" id="cpAssign"></div>
-    ${extra > 0 ? `<div class="extra"><span>${tl(`New money <b class="num">฿${fm0(extra)}</b> not assigned yet`, `เงินเพิ่ม <b class="num">฿${fm0(extra)}</b> ยังไม่ได้แบ่ง`)}</span><button type="button" class="btn" id="cpSplitExtra">${tl('Assign', 'แบ่ง')}</button></div>` : ''}
     <div class="sec"><h2><span class="h">${tl('Save to MAKE', 'โอนเก็บ MAKE ต้นรอบ')}</span><span class="num" id="cpPotSum">฿${fm0(sum(P.pots))}</span></h2><div class="ledger">
       ${pots.map(p => `<div class="ln"><span class="k">${esc(pn(p))}<small>${esc(potLine(p, bal['pot:' + p.id] || 0, start))}</small></span><input class="field" type="number" inputmode="decimal" min="0" step="0.01" data-pp="${esc(p.id)}" value="${P.pots[p.id] ? v(P.pots[p.id]) : ''}" placeholder="0" aria-label="${esc(pn(p))}"></div>`).join('') || `<div class="ln"><span class="k">${tl('No pockets yet', 'ยังไม่มีกอง')}</span></div>`}</div></div>
     <div class="sec"><h2><span class="h">${tl('Monthly bills', 'บิลประจำ')}</span><span class="num">฿${fm0(P.bills)}</span></h2><div class="ledger">
-      ${bills.map(b => `<div class="ln"><span class="k">${esc(b.n)}</span><span class="num">${fm0(b.amount)}</span></div>`).join('') || `<div class="ln"><span class="k">${tl('No monthly bills', 'ไม่มีบิลประจำ')}</span></div>`}</div>
+      ${billRows(start)}</div>
       <button type="button" class="btn link" id="cpBills">${tl('Change bills in Settings ›', 'แก้บิลในตั้งค่า ›')}</button></div>
     <div class="sec" id="cpCats"><h2><span class="h">${tl('Spending categories', 'หมวดใช้จ่าย')}</span><span class="num" id="cpCatSum">฿${fm0(sum(P.cats))}</span></h2><div class="ledger">${cats.map(catRow).join('')}</div></div>`;
   // live total while typing; the value is stored on change
   const read = (sel, f) => [...$('cyclePlan').querySelectorAll(sel)].reduce((s, i) => { const x = String(i.value).trim() === '' ? 0 : C.toSatang(i.value); return s + (x >= 0 ? x : 0); }, 0);
   const live = () => { const sal = C.toSatang($('cpSal').value) || 0, pp = read('[data-pp]'), cc = read('[data-pc]');
-    const left = sal + extra - pp - P.bills - cc;
-    $('cpAssign').className = 'assign' + (left === 0 ? ' ok' : ''); $('cpAssign').innerHTML = assignHTML(left);
+    const left = sal - pp - P.bills - cc;
+    $('cpAssign').className = 'assign' + (left === 0 ? ' ok' : left < 0 ? ' over' : ''); $('cpAssign').innerHTML = planCardHTML(sal, pp + P.bills + cc);
     $('cpPotSum').textContent = '฿' + fm0(pp); $('cpCatSum').textContent = '฿' + fm0(cc); };
   live();
   $('cyclePlan').querySelectorAll('input').forEach(i => i.oninput = live);
@@ -1227,71 +1287,53 @@ function renderCyclePlan() {
     if (!(x >= 0)) { toast(tl('Amounts must be 0 or more', 'ยอดต้องเป็น 0 ขึ้นไป')); return renderPlan(); }
     if (x === cur) return renderPlan();
     const wasGoal = !(p.monthly || p.fixed); p.monthly = x; delete p.fixed; done(); if (wasGoal) toast(tl(`${pn(p)} is now fixed at ฿${fm0(x)} a month. Switch back in Settings > Pockets.`, `${pn(p)} เปลี่ยนเป็นยอดคงที่ ฿${fm0(x)}/เดือน · เปลี่ยนกลับได้ที่ ตั้งค่า > กอง`)); });
-  $('cpBills').onclick = () => go('set');
-  if ($('cpSplitExtra')) $('cpSplitExtra').onclick = () => { const f = $('cpCats').querySelector('[data-pc]'); $('cpCats').scrollIntoView({ behavior: 'smooth', block: 'start' }); if (f) f.focus({ preventScroll: true }); };
+  $('cpBills').onclick = () => { go('set'); openFold('Monthly must-pay bills'); };
+  $('cyclePlan').querySelectorAll('[data-bpay]').forEach(b => b.onclick = () => { const x = C.billStatus(ST, ST.today).find(y => y.id === b.dataset.bpay); if (x) payBill(x); });
+  $('cyclePlan').querySelectorAll('[data-bsee]').forEach(b => b.onclick = () => startEdit(+b.dataset.bsee, 'plan'));
 }
 function renderPlan() {
   renderCyclePlan();
-  const pay = planPay(), when = ST.today > pay ? ST.today : pay, SAL = C.planFor(ST, pay).salary, tag = k => `plan:${pay}:${k}`; // late salary: record on the day it arrives
-  let done = k => ST.entries.find(e => e.tag === tag(k) || (e.tag || '').startsWith(tag(k) + ':'));
-  // amounts come from balances before this payday's own transfers, so ticking a step never changes the others
-  const bal = C.balances({ ...ST, entries: ST.entries.filter(e => !(e.tag || '').startsWith(`plan:${pay}:`)) });
-  const list = ST.pots.filter(p => !p.arch).map(p => { const d = done(p.id); return { p, amt: d ? d.amount : monthly(p, bal['pot:' + p.id] || 0, pay) }; }).filter(x => x.amt > 0);
-  const toPots = list.reduce((s, x) => s + x.amt, 0);
-  const IN = ST.salaryTo, OUT = ST.spendTo, inN = acct(IN), outN = acct(OUT);
-  // bills paid straight from the salary account stay there; the rest of the bills ride along to the spending account
-  const keep = IN === OUT ? 0 : (ST.bills || []).filter(b => b.from === IN).reduce((s, b) => s + b.amount, 0);
-  const billsTotal = (ST.bills || []).filter(b => !C.isPot(b.from)).reduce((s, b) => s + b.amount, 0);
-  const rest = SAL - toPots - keep;
-  // where MAKE money leaves from: straight from the salary account, or after it all moves to the spending account first
-  const VIA = ST.makeFrom && ST.makeFrom !== IN && liveAccts().includes(ST.makeFrom) ? ST.makeFrom : IN;
-  $('makeVia').innerHTML = opts([...new Set([IN, OUT, ...liveAccts().filter(k => !C.isInvest(ST, k))])], VIA);
-  $('makeVia').onchange = ev => { if (ev.target.value === IN) delete ST.makeFrom; else ST.makeFrom = ev.target.value; persist(); renderPlan(); };
+  const pay = planPay(), SAL = C.planFor(ST, pay).salary, IN = ST.salaryTo, OUT = ST.spendTo, inN = acct(IN), outN = acct(OUT);
+  const when = ST.today > pay ? ST.today : pay; // late salary: record on the day it arrives
+  const potIds = ST.pots.filter(p => !p.arch).map(p => p.id);
+  const got = C.salaryProgress(ST, { pay, IN, OUT, pots: potIds });
+  const sumE = l => l.reduce((a, e) => a + e.amount, 0);
+  // pocket amounts from balances before this payday's own pocket moves, so recording one never changes the targets
+  const mine = new Set(Object.values(got.pots).flat().map(e => e.id));
+  const bal = C.balances({ ...ST, entries: ST.entries.filter(e => !mine.has(e.id)) });
+  const list = ST.pots.filter(p => !p.arch).map(p => ({ p, plan: monthly(p, bal['pot:' + p.id] || 0, pay), got: sumE(got.pots[p.id] || []) })).filter(x => x.plan > 0 || x.got > 0);
+  const toPots = list.reduce((s, x) => s + x.plan, 0);
+  const end = cyc(pay).end.slice(0, 7);
+  const keepB = IN === OUT ? [] : (ST.bills || []).filter(b => b.from === IN && !(b.paidUntil && end <= b.paidUntil) && !(b.until && end > b.until));
+  const keep = keepB.reduce((s, b) => s + b.amount, 0);
   { const pv = openPrevCycle(), n = $('planOld'); n.hidden = !(pv && pv.end < pay);
     if (!n.hidden) { n.innerHTML = `${tl(`Close the cycle ${dl(pv.start)} – ${dl(pv.end)} first, so its leftover is not mixed into this salary.`, `ปิดรอบ ${dl(pv.start)} – ${dl(pv.end)} ก่อน เงินที่เหลือจะได้ไม่ปนกับเงินเดือนใหม่`)} <button type="button" class="btn link" id="planOldGo">${tl('Close it ›', 'ไปปิดรอบ ›')}</button>`; $('planOldGo').onclick = () => { go('home'); setTimeout(() => $('endCard').scrollIntoView({ block: 'center' }), 50); }; } }
-  $('planSub').textContent = tl(`Cycle from ${dly(pay)} · ฿${fm0(SAL)}`, `รอบเริ่ม ${dly(pay)} · ฿${fm0(SAL)}`);
-  $('toMake').textContent = '฿' + fm0(toPots); $('toScb').textContent = '฿' + fm0(rest);
-  $('toSpendLbl').textContent = IN === OUT ? tl(`Stays in ${outN}`, `อยู่ใน ${outN}`) : tl(`To ${outN}`, `ไป ${outN}`);
-  { const all = VIA === IN && IN !== OUT && manualMove(pay, IN, OUT);
-    $('planHint').textContent = all && all.amount >= SAL - keep - toPots + 1 ? tl(`You already moved ฿${fm0(all.amount)} from ${inN} to ${outN}. If MAKE money now leaves from ${outN}, pick ${outN} above.`, `คุณโอน ฿${fm0(all.amount)} จาก ${inN} ไป ${outN} แล้ว ถ้าจะโอนเข้า MAKE จาก ${outN} ให้เปลี่ยนช่องด้านบนเป็น ${outN}`)
-      : tl('Do each transfer in your bank app first, then tap its button here.', 'โอนในแอปธนาคารก่อน แล้วกดปุ่มของขั้นนั้นที่นี่');
-    $('planHint').className = all && all.amount >= SAL - keep - toPots + 1 ? 'msg warn' : 'hint'; }
-  $('splitBar').innerHTML = `<i style="flex:${toPots};background:var(--marigold)"></i><i style="flex:${Math.max(0, rest)};background:var(--credit)"></i>`;
-  // the real transfers, one button each: salary in (and on to the spending account), MAKE, then the rest if it goes elsewhere
-  { const tagged = done; const man = { via: () => manualMove(pay, IN, VIA), scb: () => manualMove(pay, VIA, OUT) };
-    done = k => tagged(k) || (man[k] ? man[k]() : ST.pots.some(p => p.id === k) ? manualMove(pay, VIA, 'pot:' + k) : null); }
-  const salE = { type: 'income', date: when, amount: SAL, to: IN, cat: 'salary', tag: tag('salary') };
-  const viaE = VIA === IN ? null : { type: 'transfer', date: when, amount: SAL - keep, from: IN, to: VIA, tag: tag('via') };
-  const potE = list.map(({ p, amt }) => ({ p, amt, e: { type: 'transfer', date: when, amount: amt, from: VIA, to: 'pot:' + p.id, tag: tag(p.id) } }));
-  const G = [{ id: 'in', keys: ['salary', ...(viaE ? ['via'] : [])], entries: [salE, ...(viaE ? [viaE] : [])],
-      t: viaE ? tl(`Salary in ${inN}, moved to ${acct(VIA)}`, `เงินเดือนเข้า ${inN} แล้วโอนไป ${acct(VIA)}`) : tl(`Salary arrived in ${inN}`, `เงินเดือนเข้า ${inN}`),
-      sub: viaE ? tl(`In the ${inN} app: move ฿${fm0(SAL - keep)} to ${acct(VIA)}`, `ในแอป ${inN}: โอน ฿${fm0(SAL - keep)} ไป ${acct(VIA)}`) + (keep ? tl(` (keep ฿${fm0(keep)} for bills paid from ${inN})`, ` (เหลือ ฿${fm0(keep)} ไว้จ่ายบิลจาก ${inN})`) : '') : '', amt: SAL },
-    ...(potE.length ? [{ id: 'make', keys: potE.map(x => x.p.id), entries: potE.map(x => x.e), pots: true,
-      t: tl(`From ${acct(VIA)} into MAKE`, `โอนจาก ${acct(VIA)} เข้า MAKE`), sub: tl('In MAKE, split it into each pocket below', 'ในแอป MAKE แบ่งเข้าแต่ละกองตามนี้'), amt: toPots }] : []),
-    ...(IN === OUT || VIA === OUT ? [] : [{ id: 'rest', keys: ['scb'], entries: [{ type: 'transfer', date: when, amount: rest, from: VIA, to: OUT, tag: tag('scb') }],
-      t: tl(`The rest to ${outN}`, `ที่เหลือโอนไป ${outN}`), sub: '', amt: rest }])];
-  const gDone = g => g.keys.every(k => done(k)), gSome = g => g.keys.some(k => done(k));
-  $('alloc').innerHTML = G.map((g, n) => { const ok = gDone(g);
-    return `<div class="pstep ${ok ? 'done' : ''}"><div class="ph"><span class="pn">${ok ? '✓' : n + 1}</span><span class="pt">${esc(g.t)}${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</span><b class="num">฿${fm0(g.amt)}</b></div>`
-      + (g.pots ? `<div class="ppots">${potE.map((x, i) => `<label class="pp"><span>${esc(pn(x.p))}<small>${esc(potLine(x.p, bal['pot:' + x.p.id] || 0, pay))}</small></span>${done(x.p.id) ? `<b class="num">${fm0(x.amt)}</b>` : `<input class="field" id="pv${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${x.amt / 100}" aria-label="${esc(pn(x.p))}">`}</label>`).join('')}</div>` : '')
-      + (ok ? `<button type="button" class="btn link" data-undo="${n}">${tl('Undo this step', 'เลิกทำขั้นนี้')}</button>` : `<button type="button" class="btn" data-step="${n}">${gSome(g) ? tl('Record the rest', 'จดส่วนที่เหลือ') : tl(`Done: I moved ฿${fm0(g.amt)}`, `โอนแล้ว ฿${fm0(g.amt)}`)}</button>`) + `</div>`; }).join('');
-  $('alloc').querySelectorAll('[data-step]').forEach(b => b.onclick = () => { const n = +b.dataset.step, g = G[n];
-    if (n > 0 && !gDone(G[0])) { toast(tl('Do step 1 first', 'ทำขั้นที่ 1 ก่อน')); return; }
-    if (g.pots) { for (let i = 0; i < potE.length; i++) { const v = potVal(potE[i], i); if (!(v >= 0)) { toast(tl('Enter 0 or more', 'ใส่ 0 ขึ้นไป')); return; } if ($('pv' + i) && v !== potE[i].amt) potE[i].p.once = { pay, v }; potE[i].e.amount = v; } }
-    const todo = g.entries.filter(e => !done(e.tag.slice(tag('').length)) && e.amount > 0);
-    for (const e of todo) { const v = C.validate(ST, e); if (!v.ok) { toast(tr(v.errors[0].msg)); return; } }
-    todo.forEach(e => commit(e, { quiet: true }));
-    toast(tl(`Step ${n + 1} recorded`, `จดขั้นที่ ${n + 1} แล้ว`)); renderPlan(); });
-  $('alloc').querySelectorAll('[data-undo]').forEach(b => b.onclick = () => { const n = +b.dataset.undo, g = G[n];
-    if (n === 0 && G.slice(1).some(gSome)) { toast(tl('Undo the later steps first', 'เลิกทำขั้นหลังก่อน')); return; }
-    ST.entries = ST.entries.filter(e => !g.keys.some(k => e.tag === tag(k) || (e.tag || '').startsWith(tag(k) + ':'))); persist(); toast(tl('Step undone', 'เลิกทำแล้ว')); renderPlan(); });
-  // typing a pocket amount updates the total in place (no redraw, so a tap on the button right after is not lost)
-  const potVal = (x, i) => { const f = $('pv' + i); if (!f) return x.amt; const v = f.value.trim() === '' ? 0 : C.toSatang(f.value); return v >= 0 ? v : NaN; };
-  const mi = G.findIndex(g => g.pots), paintMake = () => { if (mi < 0) return; const t = potE.reduce((a, x, i) => a + (potVal(x, i) || 0), 0), card = $('alloc').children[mi];
-    card.querySelector('.ph .num').textContent = '฿' + fm0(t); const b = card.querySelector('[data-step]'); if (b && !potE.some(x => done(x.p.id))) b.textContent = tl(`Done: I moved ฿${fm0(t)}`, `โอนแล้ว ฿${fm0(t)}`); };
-  potE.forEach((x, i) => { const f = $('pv' + i); if (!f) return; f.oninput = paintMake;
-    f.onchange = () => { const v = potVal(x, i); if (!(v >= 0)) { toast(tl('Enter 0 or more', 'ใส่ 0 ขึ้นไป')); return; } if (v === x.amt) return; x.p.once = { pay, v }; persist(); }; });
-  $('doneCount').textContent = `${G.filter(gDone).length} / ${G.length}`;
+  $('planSub').textContent = tl(`Payday ${dly(pay)}`, `เงินเดือนวันที่ ${dly(pay)}`);
+  $('planHint').textContent = tl('Move the money in your bank app, then record it with + (or tap Record here). Lines tick themselves.', 'โอนในแอปธนาคารก่อน แล้วจดด้วยปุ่ม + (หรือกด "จด" ตรงนี้) · บรรทัดจะติ๊กเอง');
+  const open = f => { F = { ...blankForm(), date: when, fromPlan: true, ...f }; go('add'); };
+  const L0 = [{ t: tl(`Salary into ${inN}`, `เงินเดือนเข้า ${inN}`), plan: SAL, got: got.salary,
+      rec: amt => open({ type: 'income', incCat: 'salary', to: IN, amount: (amt / 100).toFixed(2) }) }];
+  const SALr = sumE(got.salary) || SAL; // once the salary is recorded, move what really arrived
+  if (IN !== OUT) L0.push({ t: tl(`Move ${inN} → ${outN}`, `โอน ${inN} → ${outN}`), plan: SALr - keep, got: got.move,
+      sub: keep ? tl(`${fm0(SALr)} − bills paid from ${inN} ${fm0(keep)}`, `${fm0(SALr)} − บิลที่จ่ายจาก ${inN} ${fm0(keep)}`) : '',
+      rec: amt => open({ type: 'transfer', tFrom: IN, tTo: OUT, amount: (amt / 100).toFixed(2) }) });
+  if (list.length) L0.push({ t: tl(`Move ${outN} → MAKE`, `โอน ${outN} → MAKE`), plan: toPots, got: Object.values(got.pots).flat(), pots: true,
+      rec: () => open({ type: 'transfer', tFrom: OUT, tTo: MK, potSplit: Object.fromEntries(list.map(x => [x.p.id, x.plan > x.got ? ((x.plan - x.got) / 100).toFixed(2) : ''])) }) });
+  const state = l => { const g = sumE(l.got); return !g ? 'none' : g < l.plan ? 'part' : 'done'; };
+  const lineHTML = (l, n) => { const g = sumE(l.got), st = state(l), last = l.got.length ? l.got.map(e => e.date).sort().pop() : '';
+    const status = st === 'none' ? `○ ${tl('Not recorded yet', 'ยังไม่จด')} ฿${fm0(l.plan)}`
+      : st === 'part' ? `◐ ${tl(`Recorded ฿${fm0(g)} of ฿${fm0(l.plan)}`, `จดแล้ว ฿${fm0(g)} จาก ฿${fm0(l.plan)}`)}`
+      : `✓ ${tl(`Recorded ฿${fm0(g)}`, `จดแล้ว ฿${fm0(g)}`)} · ${dl(last)}${g > l.plan ? tl(` (฿${fm0(g - l.plan)} over plan)`, ` (เกินแผน ฿${fm0(g - l.plan)})`) : ''}`;
+    const pots = l.pots ? `<div class="ppots">${list.map(x => { const ge = (got.pots[x.p.id] || []), le = ge[ge.length - 1]; return `<${le ? `button type="button" data-see="${le.id}"` : 'div'} class="pp"><span>${esc(pn(x.p))}<small>${esc(potLine(x.p, bal['pot:' + x.p.id] || 0, pay))}</small></span><b class="num">${x.got ? (x.got >= x.plan ? '✓ ' : '') + fm0(x.got) + ' / ' : ''}${fm0(x.plan)}${le ? ' ›' : ''}</b></${le ? 'button' : 'div'}>`; }).join('')}</div>` : '';
+    const btn = st === 'none' ? `<button type="button" class="btn" data-rec="${n}">${tl(`Record ฿${fm0(l.plan)}`, `จด ฿${fm0(l.plan)}`)}</button>`
+      : st === 'part' ? `<button type="button" class="btn link" data-rec="${n}">${tl(`Record ฿${fm0(l.plan - g)} more`, `จดเพิ่ม ฿${fm0(l.plan - g)}`)}</button>` : '';
+    const seen = l.got.length && !l.pots ? `<div class="pseen">${l.got.map(e => `<button type="button" class="btn link" data-see="${e.id}">${dl(e.date)} ${esc(e.type === 'income' ? acct(e.to) : acct(e.from) + ' → ' + acct(e.to))} ฿${fm0(e.amount)}</button>`).join('')}</div>` : '';
+    return `<div class="pstep ${st === 'done' ? 'done' : ''}"><div class="ph"><span class="pn">${st === 'done' ? '✓' : n + 1}</span><span class="pt">${esc(l.t)}${l.sub ? `<small>${esc(l.sub)}</small>` : ''}<small class="pst">${status}</small></span><b class="num">฿${fm0(l.plan)}</b></div>${pots}${seen}${btn}</div>`; };
+  $('alloc').innerHTML = L0.map(lineHTML).join('');
+  $('alloc').querySelectorAll('[data-rec]').forEach(b => b.onclick = () => { const l = L0[+b.dataset.rec]; l.rec(Math.max(0, l.plan - sumE(l.got))); });
+  $('alloc').querySelectorAll('[data-see]').forEach(b => b.onclick = () => startEdit(+b.dataset.see, 'plan'));
+  const nDone = L0.filter(l => state(l) === 'done').length;
+  $('doneCount').textContent = nDone === L0.length ? tl('All recorded this payday', 'ครบแล้วรอบนี้') : `${nDone} / ${L0.length}`;
 }
 
 // ---------- SETTINGS ----------
@@ -1381,7 +1423,7 @@ function renderSet() {
     if (v === ((ST.payday || []).filter(x => x.since <= ST.today).at(-1) || { day: 28 }).day) { C.changePayday(ST, ST.today, v); PD_STEP = null; persist(); toast(tl('Cycle day unchanged', 'วันเริ่มรอบเหมือนเดิม')); return renderSet(); }
     PD_STEP = { day: v, start: cyc(ST.today).start, end: defaultEndOn(v) }; renderPaydayStep(); };
   renderPaydayStep();
-  document.querySelectorAll('#s-set [data-goplan]').forEach(b => b.onclick = () => go('plan'));
+  document.querySelectorAll('#s-set [data-goplan]').forEach(b => b.onclick = () => { go('plan'); const f = document.querySelector('#s-plan .cpfold'); if (f) { f.open = true; setTimeout(() => f.scrollIntoView({ block: 'start' }), 30); } });
   renderHelpList();
   setSubs();
   $('exportBtn').onclick = exportBackup;
@@ -1484,16 +1526,20 @@ function renderMoneySettings(bal) {
     ST.cards.push({ k: 'card:c' + Date.now(), n: v, from: ST.spendTo, start: ST.today, sched: [{ since: '0000-01-01', close: 17, due: 2 }] }); saved(tl('Card added. Set its days below.', 'เพิ่มบัตรแล้ว ตั้งวันสรุปยอดด้านล่าง')); };
   // monthly bills
   ST.bills = ST.bills || [];
+  const BOPEN = window.BOPEN ||= {};
   const loanOpen = b => (b.id in LOANUI ? LOANUI[b.id] : !!b.loan);
   const loanVal = v => (v ? String(v / 100) : '');
   $('billEd').innerHTML = ST.bills.map((b, i) => `<div class="ed" style="flex-wrap:wrap;row-gap:6px"><input class="name" id="bn${i}" value="${esc(billName(b))}" aria-label="${tl('Bill name', 'ชื่อรายการ')}">
     <input class="field" id="ba${i}" type="number" min="0" step="0.01" value="${b.amount / 100}" aria-label="${tl('Amount', 'ยอด')}"><button class="act" id="bx${i}">${tl('Remove', 'ลบ')}</button>
     <span class="lnsub" style="flex-basis:100%">${tl('Paid from', 'จ่ายจาก')} <select class="sel" id="bf${i}">${opts(billSources(b.from), b.from)}</select></span>
-    <span class="lnsub" style="flex-basis:100%">${tl('Last month (optional)', 'จ่ายถึงเดือน (ไม่บังคับ)')} <input class="field" id="bz${i}" type="month" value="${esc(b.until || '')}" style="width:auto">${b.until ? ` <button type="button" class="btn link" style="padding:4px 0;font-size:13px" id="bzx${i}">${tl('Clear', 'ล้าง')}</button>` : ''}</span>
-    <span class="lnsub" style="flex-basis:100%">${tl('Paid ahead until', 'จ่ายล่วงหน้าแล้วถึง')} <input class="field" id="bu${i}" type="month" value="${esc(b.paidUntil || '')}" style="width:auto">${b.paidUntil ? ` <button type="button" class="btn link" style="padding:4px 0;font-size:13px" id="bux${i}">${tl('Clear', 'ล้าง')}</button>` : ''}</span>
+    <details class="bmore" style="flex-basis:100%" ${b.until || b.paidUntil || b.to || BOPEN[b.id] ? 'open' : ''} data-bm="${esc(b.id)}"><summary>${tl('More options', 'ตัวเลือกเพิ่ม')} <small>${[b.until ? tl(`until ${ymL(b.until)}`, `ถึง ${ymL(b.until)}`) : '', b.paidUntil ? tl(`paid ahead to ${ymL(b.paidUntil)}`, `ล่วงหน้าถึง ${ymL(b.paidUntil)}`) : '', b.to ? tl(`to ${acct(b.to)}`, `ไป ${acct(b.to)}`) : '', b.loan ? tl('loan', 'ผ่อน') : ''].filter(Boolean).join(' · ')}</small></summary>
+    <span class="lnsub" style="flex-basis:100%">${tl('Last month', 'จ่ายถึงเดือน')} <input class="field" id="bz${i}" type="month" value="${esc(b.until || '')}" style="min-width:150px" aria-label="${tl('Last month', 'จ่ายถึงเดือน')}">${b.until ? ` <button type="button" class="btn link" style="padding:4px 0;font-size:13px" id="bzx${i}">${tl('Clear', 'ล้าง')}</button>` : ''}</span>
+    <span class="lnsub" style="flex-basis:100%">${tl('Paid ahead until', 'จ่ายล่วงหน้าแล้วถึง')} <input class="field" id="bu${i}" type="month" value="${esc(b.paidUntil || '')}" style="min-width:150px" aria-label="${tl('Paid ahead until', 'จ่ายล่วงหน้าแล้วถึง')}">${b.paidUntil ? ` <button type="button" class="btn link" style="padding:4px 0;font-size:13px" id="bux${i}">${tl('Clear', 'ล้าง')}</button>` : ''}</span>
     ${invAccts().length && !C.isPot(b.from) ? `<span class="lnsub" style="flex-basis:100%">${tl('Goes to', 'เงินไปที่')} <select class="sel" id="bv${i}"><option value="">${tl('Spent (an expense)', 'จ่ายออก (เป็นรายจ่าย)')}</option>${invAccts().map(k => `<option value="${esc(k)}" ${b.to === k ? 'selected' : ''}>${esc(acct(k))} ${tl('(a move, not spending)', '(นับเป็นการโอน ไม่ใช่รายจ่าย)')}</option>`).join('')}</select></span>` : ''}
-    ${loanHTML(i, loanOpen(b), `id="bl${i}"`, `<input class="field" id="bt${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${loanVal(b.loan && b.loan.total)}">`, `<input class="field" id="bp${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${loanVal(b.loan && b.loan.paidBefore)}">`)}</div>`).join('') +
+    ${loanHTML(i, loanOpen(b), `id="bl${i}"`, `<input class="field" id="bt${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${loanVal(b.loan && b.loan.total)}">`, `<input class="field" id="bp${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${loanVal(b.loan && b.loan.paidBefore)}">`)}</details></div>`).join('') +
+    (invAccts().length ? '' : `<p class="hint" style="padding:8px 16px">${tl('A bill that is money going to an investment (e.g. a monthly fund buy): tick "Investment account" in Settings > Accounts first, then pick it under More options > Goes to.', 'บิลที่เป็นเงินไปลงทุน (เช่น ซื้อกองทุนทุกเดือน): ติ๊ก "บัญชีลงทุน" ที่ ตั้งค่า > บัญชี ก่อน แล้วเลือกที่ ตัวเลือกเพิ่ม > เงินไปที่')}</p>`) +
     `<div class="addrow"><input id="newBill" placeholder="${tl('New bill, e.g. Rent', 'รายการใหม่ เช่น ค่าหอ')}" aria-label="${tl('New bill', 'รายการใหม่')}"><button id="addBill">${tl('Add', 'เพิ่ม')}</button></div>`;
+  $('billEd').querySelectorAll('[data-bm]').forEach(d => d.ontoggle = () => { BOPEN[d.dataset.bm] = d.open; });
   ST.bills.forEach((b, i) => {
     $('bn' + i).onchange = ev => { const v = ev.target.value.trim(); if (!v) { ev.target.value = billName(b); return; } b.n = v; saved(); };
     $('ba' + i).onchange = ev => { const v = C.toSatang(ev.target.value); if (!(v > 0)) { toast(tl('Enter an amount above 0', 'ใส่ยอดมากกว่า 0')); renderSet(); return; } b.amount = v; saved(); };

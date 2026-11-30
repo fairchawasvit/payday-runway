@@ -422,6 +422,20 @@
     return p.salary + extraIncome(state, cycleOf(cycleStart, state.payday)) - sum(p.pots) - p.bills - sum(p.cats);
   }
 
+  // ---------- salary checklist: what was recorded (any way, via the + form) for one payday ----------
+  // window: 3 days before payday to 10 days after (the plan screen moves to the next payday after day 10). Cycle-close sweeps and extra-money moves do not count.
+  function salaryProgress(state, { pay, IN, OUT, pots = [] }) {
+    const from = addDays(pay, -3), to = addDays(pay, 10), r = { salary: [], move: [], pots: {} };
+    for (const id of pots) r.pots[id] = [];
+    for (const e of state.entries) {
+      if (e.date < from || e.date > to || /^sweep:/.test(e.tag || '') || e.xtra || e.bill || e.pre) continue; // one entry ticks one line: bill payments belong to their bill
+      if (e.type === 'income' && e.cat === 'salary' && e.to === IN) r.salary.push(e);
+      else if (e.type === 'transfer' && IN !== OUT && e.from === IN && e.to === OUT) r.move.push(e);
+      else if (e.type === 'transfer' && isPot(e.to) && (e.from === OUT || e.from === IN) && r.pots[e.to.slice(4)]) r.pots[e.to.slice(4)].push(e);
+    }
+    return r;
+  }
+
   // ---------- where the cycle stands (Home) ----------
   // Bill payments (entries with .bill) are reserved whole by the plan, so category spending leaves them out.
   function catSpend(state, from, to) {
@@ -471,7 +485,7 @@
     return { amount, fromCats, gap: amount - fromCats, from };
   }
 
-  root.LedgerCore = { sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
+  root.LedgerCore = { salaryProgress, sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
     balances, validate, statements, spending, safeToSpend,
     personHistory, shareStatus, myShare, sharesTotal, isPot, isPerson, isAsset, isAcct, isCard, isLiquid, isInvest, isSpendable, ASSETS, LIQUID };
   if (typeof module !== 'undefined') module.exports = root.LedgerCore;
