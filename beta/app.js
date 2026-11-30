@@ -508,7 +508,10 @@ function overviewCard(cs) {
     + row(tl('Spent', 'ใช้จ่าย'), o.spend + o.bills, tl(`categories ${fm0(o.spend)} · bills ${fm0(o.bills)}`, `หมวด ${fm0(o.spend)} · บิล ${fm0(o.bills)}`))
     + row(tl('Saved to pockets', 'เก็บเข้ากอง'), o.pots)
     + `<div class="ln sum"><span class="k">${short ? tl('Short', 'ขาด') : tl('Left', 'เหลือ')}</span><span class="num${short ? ' neg' : ''}">${short ? '−' : ''}${fm0(Math.abs(o.left))}</span></div></div>`
+    + (() => { const S = C.billStatus(ST, ST.today); if (!S.length) return ''; const left = S.filter(x => !(x.prepaid || x.ended || !x.left));
+      return `<button type="button" class="ovbills" id="ovBills"><span class="k">${left.length ? tl(`Bills this cycle: ${S.length - left.length}/${S.length} paid`, `บิลรอบนี้ จ่ายแล้ว ${S.length - left.length}/${S.length}`) : tl('Bills this cycle: all paid ✓', 'บิลรอบนี้ จ่ายครบแล้ว ✓')}<small>${left.length ? tl('Left: ', 'เหลือ ') + left.map(x => `${esc(billName(x))} ฿${fm0(x.left)}`).join(' · ') : tl('Tap to see each bill', 'แตะเพื่อดูทีละบิล')}</small></span><span class="num">›</span></button>`; })()
     + (pull > 0 ? `<button type="button" class="btn" id="ovPull">${tl(`Take ฿${fm0(pull)} from Cash flow`, `ดึงจาก Cash flow ฿${fm0(pull)}`)}</button>` : '');
+  if ($('ovBills')) $('ovBills').onclick = () => { go('plan'); const f = document.querySelector('#s-plan .cpfold'); if (f) { f.open = true; setTimeout(() => { const h = [...document.querySelectorAll('#cyclePlan h2')].find(x => x.textContent.includes(tl('Monthly bills', 'บิลประจำ'))); (h || f).scrollIntoView({ block: 'start' }); }, 50); } };
   if ($('ovPull')) $('ovPull').onclick = () => { F = { ...blankForm(), type: 'transfer', tFrom: 'pot:cashflow', tTo: ST.spendTo, amount: (pull / 100).toFixed(2) }; go('add'); };
 }
 function homeCats(cs) {
