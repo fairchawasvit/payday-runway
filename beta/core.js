@@ -291,9 +291,11 @@
   function billStatus(state, asOf) {
     const cyc = cycleOf(asOf, state.payday);
     return (state.bills || []).map(bl => {
+      // paid ahead (e.g. 3 months of YouTube at once): nothing to set aside until the cycle that ends after paidUntil
+      if (bl.paidUntil && cyc.end.slice(0, 7) <= bl.paidUntil) return { ...bl, paid: 0, left: 0, reserve: 0, prepaid: true };
       let paid = 0;
       for (const e of state.entries) {
-        if (e.type !== 'expense' || e.date < cyc.start || e.date > asOf) continue;
+        if ((e.type !== 'expense' && !(e.type === 'transfer' && e.bill)) || e.date < cyc.start || e.date > asOf) continue;
         const legacy = !e.bill && /^plan:.*:mom-bills/.test(e.tag || '') && e.cat === bl.cat;
         if (e.bill === bl.id || legacy) paid += e.amount;
       }
@@ -407,7 +409,8 @@
     // same amount the transfer checklist uses: monthly, else legacy fixed, else what the goal needs
     const bal = (state.pots || []).some(p => !p.monthly && (p.fixed || p.goal)) ? balances(state, { asOf: addDays(cycleStart, -1) }) : {};
     for (const p of state.pots || []) if (!p.arch && p.id !== 'cashflow') pots[p.id] = p.monthly || (p.fixed || p.goal ? potPlan(p, bal['pot:' + p.id] || 0, cycleStart).amount : 0);
-    const bills = (state.bills || []).reduce((s, b) => s + (isPot(b.from) ? 0 : b.amount), 0);
+    const end = cycleOf(cycleStart, state.payday).end.slice(0, 7);
+    const bills = (state.bills || []).reduce((s, b) => s + (isPot(b.from) || (b.paidUntil && end <= b.paidUntil) ? 0 : b.amount), 0);
     return { salary: ov.salary != null ? ov.salary : (state.salary || 0), cats, pots, bills };
   }
   const extraIncome = (state, cycle) => state.entries.reduce((s, e) =>
