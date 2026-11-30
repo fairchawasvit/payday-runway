@@ -1438,9 +1438,9 @@ function renderSet() {
     money('pg', 'goal'); if ($('pm' + i)) money('pm', 'monthly');
     $('pmA' + i).onclick = () => { delete p.monthly; delete p.fixed; delete p.once; persist(); renderSet(); };
     $('pmF' + i).onclick = () => { if (p.monthly || p.fixed) return; const have = C.balances(ST)['pot:' + p.id] || 0; p.monthly = C.potPlan(p, have, nextPay()).amount || 100000; delete p.once; persist(); renderSet(); };
-    $('pb' + i).onchange = ev => { const v = ev.target.value; if (v) p.by = v; else delete p.by; persist(); }; // no redraw while the iOS wheel is open
+    $('pb' + i).onchange = ev => { const v = ev.target.value; if (v) { p.by = v; persist(); } }; // no redraw while the iOS wheel is open
     $('pb' + i).onblur = () => renderSet();
-    if ($('pbx' + i)) $('pbx' + i).onpointerdown = ev => { ev.preventDefault(); delete p.by; persist(); renderSet(); };
+    if ($('pbx' + i)) $('pbx' + i).onclick = ev => { const b0 = ev.currentTarget; if (!b0.dataset.armed) { b0.dataset.armed = 1; b0.textContent = tl('Tap again to clear', 'แตะอีกครั้งเพื่อล้าง'); return; } delete p.by; persist(); renderSet(); };
     $('pr' + i).onchange = ev => { if (ev.target.checked) p.repeat = true; else delete p.repeat; persist(); renderSet(); };
   });
   $('addPot').onclick = () => { const v = $('newPot').value.trim(); if (!v) { $('newPot').focus(); return; }
@@ -1579,13 +1579,13 @@ function renderMoneySettings(bal) {
     $('bn' + i).onchange = ev => { const v = ev.target.value.trim(); if (!v) { ev.target.value = billName(b); return; } b.n = v; saved(); };
     $('ba' + i).onchange = ev => { const v = C.toSatang(ev.target.value); if (!(v > 0)) { toast(tl('Enter an amount above 0', 'ใส่ยอดมากกว่า 0')); renderSet(); return; } b.amount = v; saved(); };
     $('bf' + i).onchange = ev => { b.from = ev.target.value; saved(); };
-    $('bu' + i).onchange = ev => { const v = ev.target.value; if (v) b.paidUntil = v; else delete b.paidUntil; persist(); };
+    $('bu' + i).onchange = ev => { const v = ev.target.value; if (v) { b.paidUntil = v; persist(); } };
     $('bu' + i).onblur = () => renderSet();
     $('bd' + i).onchange = ev => { const v = Math.round(Number(ev.target.value)); if (ev.target.value.trim() === '') delete b.day; else if (v >= 1 && v <= 31) b.day = v; else { toast(tl('Day 1 to 31', 'วันที่ 1 ถึง 31')); return renderSet(); } saved(); };
-    $('bz' + i).onchange = ev => { const v = ev.target.value; if (v) b.until = v; else delete b.until; persist(); };
+    $('bz' + i).onchange = ev => { const v = ev.target.value; if (v) { b.until = v; persist(); } };
     $('bz' + i).onblur = () => renderSet();
-    if ($('bzx' + i)) $('bzx' + i).onpointerdown = ev => { ev.preventDefault(); delete b.until; saved(); };
-    if ($('bux' + i)) $('bux' + i).onpointerdown = ev => { ev.preventDefault(); delete b.paidUntil; saved(); };
+    if ($('bzx' + i)) $('bzx' + i).onclick = ev => { const b0 = ev.currentTarget; if (!b0.dataset.armed) { b0.dataset.armed = 1; b0.textContent = tl('Tap again to clear', 'แตะอีกครั้งเพื่อล้าง'); return; } delete b.until; saved(); };
+    if ($('bux' + i)) $('bux' + i).onclick = ev => { const b0 = ev.currentTarget; if (!b0.dataset.armed) { b0.dataset.armed = 1; b0.textContent = tl('Tap again to clear', 'แตะอีกครั้งเพื่อล้าง'); return; } delete b.paidUntil; saved(); };
     if ($('bv' + i)) $('bv' + i).onchange = ev => { if (ev.target.value) b.to = ev.target.value; else delete b.to; saved(); };
     $('bl' + i).onclick = () => { LOANUI[b.id] = !loanOpen(b); renderSet(); };
     if ($('bt' + i)) {
