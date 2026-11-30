@@ -10,6 +10,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
+.qbuy{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;background:var(--surface);border-radius:16px;padding:12px 14px}.qbuy .chips{display:flex;flex-wrap:wrap;gap:6px}.qbuy input{width:100%}
 .ovbills{width:100%;margin-top:10px;background:var(--surface);border:0;border-radius:16px;padding:12px 16px;font:inherit;color:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:52px}.ovbills .k{flex:1}.ovbills small{display:block;color:var(--ink-2);font-size:13px}
 button.pp{width:100%;background:none;border:0;border-top:1px solid var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer;display:flex;gap:10px;align-items:center;padding:8px 0}
 .bmore>summary{list-style:none;cursor:pointer;color:var(--accent,#c9760a);font-size:14px;min-height:40px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bmore>summary::-webkit-details-marker{display:none}.bmore>summary small{color:var(--ink-2)}.bmore[open]>summary{margin-bottom:4px}.bmore .lnsub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
@@ -756,6 +757,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
   <section class="screen" id="s-acct" hidden>
     <div class="top"><div><h1 id="saTitle"></h1><div class="cycle"><span data-en="Balance now" data-th="ยอดตอนนี้">Balance now</span> <b class="num" id="saNow"></b></div></div><button class="lang" id="saBack" data-en="Back" data-th="กลับ">Back</button></div>
+    <div class="sec" id="saHold" hidden></div>
     <div class="sec">
       <h2><span class="h" data-en="Check against your bank app" data-th="เช็กยอดกับแอปธนาคาร">Check against your bank app</span></h2>
       <p class="hint" id="saCheck"></p>

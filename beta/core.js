@@ -153,7 +153,7 @@
     const errors = [], warnings = [];
     const err = (code, msg) => errors.push({ code, msg });
     const warn = (code, msg) => warnings.push({ code, msg });
-    if (!['expense', 'income', 'transfer'].includes(e.type)) err('type', 'Unknown entry type');
+    if (!['expense', 'income', 'transfer', 'buy'].includes(e.type)) err('type', 'Unknown entry type');
     if (!isDate(e.date)) err('date', 'Enter a real date');
     if (!Number.isInteger(e.amount) || e.amount <= 0) err('amount', 'Amount must be more than 0');
     if (e.amount > 100000000) err('amount', 'Amount is larger than 1,000,000 baht. Check for an extra zero.');
@@ -182,6 +182,11 @@
         if (isPerson(e.from) && e.from === 'person:' + s.p) err('share', `${s.p} cannot both pay and owe on one entry`);
       }
       if (sharesTotal(e) > e.amount) err('share', `Friends' shares (${baht(sharesTotal(e))}) are more than the bill (${baht(e.amount)})`);
+    }
+    if (e.type === 'buy') { // a stock/fund bought with cash already in an investment account: moves no money
+      if (!isInvest(state, e.acct) || !known(e.acct)) err('acct', 'Choose the investment account');
+      if (!String(e.name || '').trim()) err('name', 'Enter what you bought');
+      else { const h = holdings(state, e.acct, { exclude: editingId }); if (e.amount > h.cash) warn('cash', `More than the cash in this account (${baht(Math.max(0, h.cash))})`); }
     }
     if (e.type === 'income' && !known(e.to)) err('to', 'Choose where the money went');
     if (e.type === 'transfer') {
@@ -335,6 +340,19 @@
     for (const k of Object.keys(owe)) if (owe[k] <= 0) delete owe[k];
     return owe;
   }
+  // an investment account split into cash not yet used and what was bought with it (at cost; no market prices)
+  function holdings(state, acct, { exclude = null } = {}) {
+    const total = balances(state, { exclude })[acct] || 0, by = {};
+    const key = {}; // apple = Apple: one stock, shown with the first spelling used
+    for (const e of state.entries) if (e.type === 'buy' && e.acct === acct && e.id !== exclude) { const k = e.name.trim().toLowerCase(), n = key[k] ||= e.name.trim(); by[n] = (by[n] || 0) + e.amount; }
+    const bought = Object.values(by).reduce((a, v) => a + v, 0);
+    return { total, cash: total - bought, by };
+  }
+  // money moved into investment accounts in a period (fund debits, DIME top-ups)
+  function invested(state, from, to) {
+    const list = state.entries.filter(e => e.type === 'transfer' && !e.pre && isInvest(state, e.to) && !isInvest(state, e.from) && e.date >= from && e.date <= to);
+    return { total: list.reduce((a, e) => a + e.amount, 0), list };
+  }
   function safeToSpend(state, asOf) {
     const b = balances(state, { asOf });
     let liquid = 0;
@@ -479,7 +497,12 @@
     }
     const gotSal = state.entries.reduce((t, e) => t + (e.type === 'income' && e.cat === 'salary' && !e.pre && e.date >= cycle.start && e.date <= cycle.end ? e.amount : 0), 0);
     const overview = { salary: gotSal || plan.salary, salaryIn: gotSal > 0, extra: extraIncome(state, cycle), drew: drewCashflow, pots: sum(plan.pots), bills: plan.bills, spend: sum(by) };
-    overview.inTotal = overview.salary + overview.extra + overview.drew; overview.outTotal = overview.pots + overview.bills + overview.spend; overview.left = overview.inTotal - overview.outTotal;
+    { // money going to investments, per account: what was planned by bills or what really went in, whichever is more (no double count)
+      const end = cycle.end.slice(0, 7), by = {};
+      for (const b of state.bills || []) if (b.to && isInvest(state, b.to) && !isPot(b.from) && !(b.paidUntil && end <= b.paidUntil) && !(b.until && end > b.until)) { (by[b.to] ||= { planned: 0, actual: 0 }).planned += b.amount; overview.bills -= b.amount; }
+      for (const e of invested(state, cycle.start, cycle.end).list) (by[e.to] ||= { planned: 0, actual: 0 }).actual += e.amount;
+      overview.investBy = by; overview.invest = Object.values(by).reduce((t, x) => t + Math.max(x.planned, x.actual), 0); }
+    overview.inTotal = overview.salary + overview.extra + overview.drew; overview.outTotal = overview.pots + overview.bills + overview.spend + overview.invest; overview.left = overview.inTotal - overview.outTotal;
     return { overview, cycle, left, cats, drewCashflow, cashflow, belowFloor, overStreak };
   }
 
@@ -501,7 +524,7 @@
     return { amount, fromCats, gap: amount - fromCats, from };
   }
 
-  root.LedgerCore = { potBack, salaryProgress, sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
+  root.LedgerCore = { holdings, invested, potBack, salaryProgress, sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
     balances, validate, statements, spending, safeToSpend,
     personHistory, shareStatus, myShare, sharesTotal, isPot, isPerson, isAsset, isAcct, isCard, isLiquid, isInvest, isSpendable, ASSETS, LIQUID };
   if (typeof module !== 'undefined') module.exports = root.LedgerCore;
