@@ -383,9 +383,14 @@ function home() {
   bindRows($('recent'));
 }
 // end-of-cycle card: last 2 days of a cycle, or the first 5 days of the next, until the leftover is moved (or dismissed when there is none)
+// a transfer you recorded yourself with + (no plan tag) counts as that plan step, so the plan never asks for it twice
+function manualMove(pay, from, to) {
+  const end = C.addDays(pay, 14);
+  return ST.entries.find(e => e.type === 'transfer' && !e.tag && e.from === from && e.to === to && e.date >= C.addDays(pay, -3) && e.date <= end);
+}
 // what is still to move into MAKE for this payday (same amounts as the salary plan)
 function makeLeft(pay) {
-  const tag = k => `plan:${pay}:${k}`, done = k => ST.entries.some(e => e.tag === tag(k) || (e.tag || '').startsWith(tag(k) + ':'));
+  const tag = k => `plan:${pay}:${k}`, done = k => ST.entries.some(e => e.tag === tag(k) || (e.tag || '').startsWith(tag(k) + ':')) || !!ST.pots.find(p => p.id === k) && !!manualMove(pay, ST.makeFrom && liveAccts().includes(ST.makeFrom) ? ST.makeFrom : ST.salaryTo, 'pot:' + k);
   const bal = C.balances({ ...ST, entries: ST.entries.filter(e => !(e.tag || '').startsWith(`plan:${pay}:`)) });
   const list = ST.pots.filter(p => !p.arch && !done(p.id)).map(p => ({ p, amt: monthly(p, bal['pot:' + p.id] || 0, pay) })).filter(x => x.amt > 0);
   return { list, n: list.length, total: list.reduce((t, x) => t + x.amt, 0) };
@@ -1228,7 +1233,7 @@ function renderCyclePlan() {
 function renderPlan() {
   renderCyclePlan();
   const pay = planPay(), when = ST.today > pay ? ST.today : pay, SAL = C.planFor(ST, pay).salary, tag = k => `plan:${pay}:${k}`; // late salary: record on the day it arrives
-  const done = k => ST.entries.find(e => e.tag === tag(k) || (e.tag || '').startsWith(tag(k) + ':'));
+  let done = k => ST.entries.find(e => e.tag === tag(k) || (e.tag || '').startsWith(tag(k) + ':'));
   // amounts come from balances before this payday's own transfers, so ticking a step never changes the others
   const bal = C.balances({ ...ST, entries: ST.entries.filter(e => !(e.tag || '').startsWith(`plan:${pay}:`)) });
   const list = ST.pots.filter(p => !p.arch).map(p => { const d = done(p.id); return { p, amt: d ? d.amount : monthly(p, bal['pot:' + p.id] || 0, pay) }; }).filter(x => x.amt > 0);
@@ -1247,9 +1252,14 @@ function renderPlan() {
   $('planSub').textContent = tl(`Cycle from ${dly(pay)} · ฿${fm0(SAL)}`, `รอบเริ่ม ${dly(pay)} · ฿${fm0(SAL)}`);
   $('toMake').textContent = '฿' + fm0(toPots); $('toScb').textContent = '฿' + fm0(rest);
   $('toSpendLbl').textContent = IN === OUT ? tl(`Stays in ${outN}`, `อยู่ใน ${outN}`) : tl(`To ${outN}`, `ไป ${outN}`);
-  $('planHint').textContent = tl('Do each transfer in your bank app first, then tap its button here.', 'โอนในแอปธนาคารก่อน แล้วกดปุ่มของขั้นนั้นที่นี่');
+  { const all = VIA === IN && IN !== OUT && manualMove(pay, IN, OUT);
+    $('planHint').textContent = all && all.amount >= SAL - keep - toPots + 1 ? tl(`You already moved ฿${fm0(all.amount)} from ${inN} to ${outN}. If MAKE money now leaves from ${outN}, pick ${outN} above.`, `คุณโอน ฿${fm0(all.amount)} จาก ${inN} ไป ${outN} แล้ว ถ้าจะโอนเข้า MAKE จาก ${outN} ให้เปลี่ยนช่องด้านบนเป็น ${outN}`)
+      : tl('Do each transfer in your bank app first, then tap its button here.', 'โอนในแอปธนาคารก่อน แล้วกดปุ่มของขั้นนั้นที่นี่');
+    $('planHint').className = all && all.amount >= SAL - keep - toPots + 1 ? 'msg warn' : 'hint'; }
   $('splitBar').innerHTML = `<i style="flex:${toPots};background:var(--marigold)"></i><i style="flex:${Math.max(0, rest)};background:var(--credit)"></i>`;
   // the real transfers, one button each: salary in (and on to the spending account), MAKE, then the rest if it goes elsewhere
+  { const tagged = done; const man = { via: () => manualMove(pay, IN, VIA), scb: () => manualMove(pay, VIA, OUT) };
+    done = k => tagged(k) || (man[k] ? man[k]() : ST.pots.some(p => p.id === k) ? manualMove(pay, VIA, 'pot:' + k) : null); }
   const salE = { type: 'income', date: when, amount: SAL, to: IN, cat: 'salary', tag: tag('salary') };
   const viaE = VIA === IN ? null : { type: 'transfer', date: when, amount: SAL - keep, from: IN, to: VIA, tag: tag('via') };
   const potE = list.map(({ p, amt }) => ({ p, amt, e: { type: 'transfer', date: when, amount: amt, from: VIA, to: 'pot:' + p.id, tag: tag(p.id) } }));
