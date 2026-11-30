@@ -319,6 +319,18 @@
 
   // A bill with a loan (total owed + what was paid before the app) counts down by each payment entry of that bill.
   // endYm assumes one payment per cycle: the first is in this cycle if it is not paid yet, else the next one.
+  // one row per pay cycle, from the first payment (or the app's start) to the cycle of asOf: what was paid for this bill
+  function billLedger(state, bill, asOf) {
+    const pays = state.entries.filter(e => e.bill === bill.id && (e.type === 'expense' || e.type === 'transfer') && e.date <= asOf);
+    let start = cycleOf([state.startDate || asOf, ...pays.map(e => e.date)].sort()[0], state.payday).start;
+    const end = cycleOf(asOf, state.payday).start, rows = [];
+    for (let guard = 0; start <= end && guard < 240; guard++) {
+      const c = cycleOf(start, state.payday), list = pays.filter(e => e.date >= c.start && e.date <= c.end);
+      rows.push({ start: c.start, end: c.end, paid: list.reduce((s, e) => s + e.amount, 0), dates: list.map(e => e.date), before: list.some(e => e.off || e.pre) });
+      start = addDays(c.end, 1);
+    }
+    return rows.reverse();
+  }
   function loanStatus(state, bill, asOf) {
     const L = bill && bill.loan;
     if (!L || !(L.total > 0) || !(bill.amount > 0)) return null;
@@ -533,7 +545,7 @@
     return { amount, fromCats, gap: amount - fromCats, from };
   }
 
-  root.LedgerCore = { holdings, invested, potBack, salaryProgress, sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
+  root.LedgerCore = { billLedger, holdings, invested, potBack, salaryProgress, sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
     balances, validate, statements, spending, safeToSpend,
     personHistory, shareStatus, myShare, sharesTotal, isPot, isPerson, isAsset, isAcct, isCard, isLiquid, isInvest, isSpendable, ASSETS, LIQUID };
   if (typeof module !== 'undefined') module.exports = root.LedgerCore;

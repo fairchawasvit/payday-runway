@@ -321,7 +321,7 @@ nav.bar .add svg{width:24px;height:24px;stroke-width:2.2}
 .stepno{margin:0 0 2px;font-size:12px;font-weight:600;color:var(--ink-3)}
 .multi summary{cursor:pointer;list-style:none;font-size:13px;font-weight:600;color:var(--ink-2);min-height:44px;display:flex;align-items:center;padding:0 2px}
 .multi summary::after{content:"›";margin-left:auto;color:var(--ink-3);transition:transform .2s}.multi[open] summary::after{transform:rotate(90deg)}
-.toast button{border:0;background:transparent;color:var(--marigold);font-weight:700;padding:0}
+.toast button{border:0;background:transparent;color:var(--marigold);font-weight:700;padding:0;white-space:nowrap;flex:none}.toast span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.toast{max-width:calc(100vw - 32px)}
 /* v3 layout */
 .runway details.why{border-top:1px solid var(--line);padding-top:10px}
 .why summary{cursor:pointer;font-size:13px;color:var(--marigold);font-weight:600;list-style:none}
@@ -524,6 +524,7 @@ input[type=date]{min-height:44px}
 .assign .k{font-size:13px;color:rgba(255,255,255,.78)}
 .assign b{display:block;font-size:22px;font-family:var(--f-num);font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:#ffad99}
 .assign.ok b{color:#7fe0b4}
+.assign.warn{background:var(--surface);color:var(--ink);border:2px solid var(--marigold)}.assign.warn .k{color:var(--ink);font-size:14px;font-weight:600}.assign .pw{display:flex;flex-direction:column;gap:2px;min-width:0}.assign .pw small{color:var(--ink-2);font-size:12px;opacity:1}.pwfix{flex:none;border:0;border-radius:12px;background:var(--accent-btn);color:#fff;font:inherit;font-size:13px;font-weight:600;padding:8px 12px;min-height:44px;cursor:pointer}
 .extra{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--credit-tint);border-radius:14px;padding:10px 14px;font-size:13px}
 .extra .btn{width:auto;min-height:40px;padding:6px 16px}
 .pin{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
@@ -667,6 +668,10 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .padsheet.off{transform:translateY(110%);visibility:hidden;transition:transform .22s,visibility 0s .22s}
 .padsheet .qpad{margin-top:0!important}
 .padsheet .padok{width:100%;margin-top:8px}
+.cmprow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;width:100%;padding:10px 0;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px}.cmprow small{color:var(--ink-3);font-size:12px}.cmprow .up{color:var(--marigold)}.cmprow .down{color:var(--credit)}
+.ovfold>summary{display:flex;justify-content:space-between;gap:10px;align-items:center;list-style:none;cursor:pointer;padding:12px 14px;background:var(--surface);border-radius:16px;min-height:48px;font-weight:600}.ovfold>summary::-webkit-details-marker{display:none}.ovfold>summary .num{font-weight:500;color:var(--ink-2);font-size:14px}.ovfold>summary::after{content:"›";color:var(--ink-3)}.ovfold[open]>summary::after{content:"⌄"}.ovfold[open]>summary{border-radius:16px 16px 0 0}
+.zfold>summary{padding:12px 0;color:var(--ink-2);font-size:14px;cursor:pointer;min-height:44px}
+.loan[data-ledger]{cursor:pointer}.ledhint{display:block;grid-column:1/-1;margin-top:6px;font-size:13px;color:var(--accent-ink)}.ledg{grid-column:1/-1;margin-top:8px;border-top:1px solid var(--line)}.ledg .lr{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--line)}.ledg .lr b{font-weight:600;text-align:right}.ledg .pos{color:var(--credit)}.ledg .neg{color:var(--debit)}.padsheet .padsave{width:100%;margin-top:8px;min-height:52px}.padsheet .padok.ghost{background:transparent;color:var(--ink-2);min-height:40px}
 #s-add.padon{padding-bottom:340px}
 .qamt,.amtwrap{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.padsheet{transition:none}}
@@ -731,7 +736,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
       <div id="todo" class="todos"></div>
     </div>
 
-    <div class="sec">
+    <div class="sec" hidden>
       <h2><span class="h" data-en="Wallet" data-th="กระเป๋าเงิน">Wallet</span><button class="lnk" id="toWallet" data-en="All ›" data-th="ทั้งหมด ›">All ›</button></h2>
       <div class="strip" id="strip"></div>
     </div>
@@ -886,6 +891,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     <div class="ledger" style="padding:12px 14px"><div class="chart" id="chart"></div><p class="hint" id="budgetLine" style="font-size:13px;margin-top:6px"></p></div>
     <div class="stat3" id="stats"></div>
     <p class="hint" id="sumDraw" hidden></p>
+    <div class="sec" id="cmpSec" hidden><h2><span class="h" data-en="Compared with the cycle before" data-th="เทียบกับรอบก่อน">Compared with the cycle before</span><span id="cmpSub"></span></h2><div class="ledger" id="cmpList"></div></div>
     <div class="sec"><h2><span class="h" data-en="By category" data-th="ตามหมวด">By category</span><span data-en="Spent / budget" data-th="ใช้ / งบ">Spent / budget</span></h2><div class="ledger" id="catList"></div></div>
     <div class="sec"><h2><span class="h" data-en="By place" data-th="ตามร้าน">By place</span><span data-en="Spent · visits" data-th="ยอด · ครั้ง">Spent · visits</span></h2><div class="ledger" id="placeList2"></div></div>
     <p class="hint" id="potSpend"></p>
@@ -964,17 +970,20 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 <nav class="bar" aria-label="Main"><div class="in">
   <button data-go="home" aria-current="page"><svg class="i"><use href="#i-home"/></svg><span data-en="Home" data-th="หน้าแรก">Home</span></button>
   <button data-go="wallet"><svg class="i"><use href="#i-wallet"/></svg><span data-en="Wallet" data-th="กระเป๋า">Wallet</span></button>
-  <button data-go="add" aria-label="New entry"><span class="add"><svg class="i"><use href="#i-plus"/></svg></span></button>
+  <button data-go="add" aria-label="New entry" data-al-en="New entry" data-al-th="จดรายการใหม่"><span class="add"><svg class="i"><use href="#i-plus"/></svg></span></button>
   <button data-go="hist"><svg class="i"><use href="#i-list"/></svg><span data-en="History" data-th="ประวัติ">History</span></button>
   <button data-go="set"><svg class="i"><use href="#i-gear"/></svg><span data-en="Settings" data-th="ตั้งค่า">Settings</span></button>
 </div></nav>
-<div class="toast" id="toast" role="status" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <div class="toast upd" id="updBar" hidden><span data-en="A new version is ready" data-th="มีเวอร์ชันใหม่">A new version is ready</span><button id="updBtn" data-en="Reload" data-th="รีโหลด">Reload</button></div>
 <script src="core.js"></script>
 <script src="store.js"></script>
 <script src="help.js"></script>
 <script>
   // Load the saved ledger first, then start the app.
+  // if the phone's storage never answers, say so instead of showing an empty screen (nothing is loaded or saved meanwhile)
+  setTimeout(() => { if (!('__initialState' in window)) { const m = document.createElement('p'); m.className = 'sample'; m.style.cssText = 'margin:16px;position:relative;z-index:50';
+    m.textContent = 'โหลดข้อมูลไม่ขึ้น ลองปิดแอปให้สนิทแล้วเปิดใหม่ (ข้อมูลยังอยู่) · Data did not load. Close the app fully and open it again (your data is safe).'; document.body.prepend(m); } }, 6000);
   Store.load().then(st => { window.__initialState = st; const s = document.createElement('script'); s.src = 'app.js'; document.body.append(s); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').then(reg => {
