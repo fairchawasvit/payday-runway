@@ -536,6 +536,8 @@ input[type=date]{min-height:44px}
 .unsplit.ok{background:var(--credit-tint);color:var(--credit)}
 .unsplit b{font-family:var(--f-num);font-variant-numeric:tabular-nums}
 #startBtn:disabled{opacity:.45;cursor:not-allowed}
+#qv.fresh{background:color-mix(in srgb,var(--marigold) 22%,transparent);border-radius:8px;padding:0 6px}.amthint{margin:2px 0 0;font-size:12px;color:var(--ink-2)}
+.vbill{font:inherit;font-size:12px;color:var(--accent-ink);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .cplan h1.sub{font-size:18px;margin:12px 0 0}
 summary{min-height:44px;display:flex;align-items:center}
 .btn.link{min-height:44px}
@@ -818,7 +820,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     <div class="top"><h1 id="addTitle">New entry</h1><button class="lang" id="cancelEdit" hidden data-en="Cancel" data-th="ยกเลิก">Cancel</button></div>
     <div class="seg seg3" id="etype" role="group" aria-label="Entry type"></div>
     <div id="quick" hidden>
-      <div class="qamt"><div class="qv num"><small>฿</small><span id="qv">0</span></div><p class="after" id="qAfter"></p></div>
+      <div class="qamt"><div class="qv num"><small>฿</small><span id="qv">0</span></div><p class="amthint" id="qAmtHint" hidden data-en="Type a number to replace this amount" data-th="พิมพ์ตัวเลขใหม่เพื่อแทนที่ยอดนี้">Type a number to replace this amount</p><p class="after" id="qAfter"></p></div>
       <div class="qmeta"><button type="button" id="qFrom"></button><button type="button" id="qTo" hidden></button><button type="button" id="qDate"></button><button type="button" id="qMore"></button><button type="button" id="qPotPay" hidden></button></div>
       <p class="qhint" id="qHint"></p>
       <div class="qcats" id="qCats"></div>

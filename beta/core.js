@@ -199,6 +199,12 @@
       if (isPerson(e.to) && (before[e.to] || 0) + e.amount > 0)
         warn('overpay', `You only owe ${e.to.slice(7)} ${baht(Math.max(0, -(before[e.to] || 0)))}; the rest becomes money they owe you`);
     }
+    // a second salary in the same cycle is usually a double entry (a bonus belongs under another income type)
+    if (e.type === 'income' && e.cat === 'salary' && !e.pre) {
+      const cs = cycleOf(e.date, state.payday).start;
+      const dup = (state.entries || []).find(x => x.id !== editingId && x.type === 'income' && x.cat === 'salary' && !x.pre && cycleOf(x.date, state.payday).start === cs);
+      if (dup) warn('salary2', `Salary ${baht(dup.amount)} is already recorded this cycle (${dup.date}). Record it again?`);
+    }
     // never let an asset go negative
     for (const a of Object.keys(after)) {
       if (!isAsset(a) || (after[a] || 0) >= 0) continue;
@@ -437,13 +443,16 @@
   function planFor(state, cycleStart) {
     const ov = (state.cyclePlans || {})[cycleStart] || {}, ovc = ov.cats || {};
     const cats = {}, pots = {};
-    for (const c of state.cats || []) if (!c.arch) cats[c.id] = ovc[c.id] != null ? ovc[c.id] : (c.b || 0);
+    const end = cycleOf(cycleStart, state.payday).end.slice(0, 7);
+    const live = b => !(isPot(b.from) || (b.paidUntil && end <= b.paidUntil) || (b.until && end > b.until));
+    const viaBill = {}; for (const b of state.bills || []) if (b.cat && live(b)) viaBill[b.cat] = (viaBill[b.cat] || 0) + b.amount;
+    // bills are counted on their own, so a category budget only adds what is planned beyond its bills
+    for (const c of state.cats || []) if (!c.arch) cats[c.id] = Math.max(0, (ovc[c.id] != null ? ovc[c.id] : (c.b || 0)) - (viaBill[c.id] || 0));
     // same amount the transfer checklist uses: monthly, else legacy fixed, else what the goal needs
     const bal = (state.pots || []).some(p => !p.monthly && (p.fixed || p.goal)) ? balances(state, { asOf: addDays(cycleStart, -1) }) : {};
     for (const p of state.pots || []) if (!p.arch && p.id !== 'cashflow') pots[p.id] = p.monthly || (p.fixed || p.goal ? potPlan(p, bal['pot:' + p.id] || 0, cycleStart).amount : 0);
-    const end = cycleOf(cycleStart, state.payday).end.slice(0, 7);
-    const bills = (state.bills || []).reduce((s, b) => s + (isPot(b.from) || (b.paidUntil && end <= b.paidUntil) || (b.until && end > b.until) ? 0 : b.amount), 0);
-    return { salary: ov.salary != null ? ov.salary : (state.salary || 0), cats, pots, bills };
+    const bills = (state.bills || []).reduce((s, b) => s + (live(b) ? b.amount : 0), 0);
+    return { salary: ov.salary != null ? ov.salary : (state.salary || 0), cats, pots, bills, viaBill };
   }
   const extraIncome = (state, cycle) => state.entries.reduce((s, e) =>
     s + (e.type === 'income' && !e.pre && e.cat !== 'salary' && e.date >= cycle.start && e.date <= cycle.end ? e.amount : 0), 0);
