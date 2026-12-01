@@ -1930,7 +1930,9 @@ function setupLive() {
 // what step 1 asks for, checked before moving on ('' when fine); the account filter matches Start's
 const keepAcct = a => !(C.isAcct(a.k) && !a.n.trim() && !String(a.bal ?? '').trim() && a.k !== SU.salaryTo && a.k !== SU.spendTo);
 function step1Error() {
+  readSetup(); const nCats = SU.cats.length; // read the page first, so row numbers still match
   SU.cats = SU.cats.filter(c => c.name.trim() || String(c.b ?? '').trim()); // an empty row someone added and left is just dropped
+  if (SU.cats.length !== nCats) { saveDraft(); renderSetup(); } // redraw so the page rows match again
   readSetup();
   const kept = SU.accts.filter(keepAcct), names = kept.map(a => suName(a).toLowerCase());
   const pots = SU.pots.map(p => ({ name: p.name.trim(), any: sat0(p.bal) || sat0(p.monthly) || sat0(p.goal) })).filter(p => p.name || p.any);
