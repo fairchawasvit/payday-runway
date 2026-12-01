@@ -1884,7 +1884,7 @@ function renderSetup() {
   // wiring: any edit is read back into SU; a few need a redraw (names feed the dropdowns, days feed the card labels)
   const isPicker = i => i.type === 'month' || i.type === 'date';
   document.querySelectorAll('#s-setup [data-su]').forEach(i => {
-    i.onchange = () => { readSetup(); if (isPicker(i)) return; if (i.dataset.redraw || i.dataset.su.endsWith('.n') || i.dataset.su.endsWith('.name')) { const nx = document.activeElement, key = nx && nx !== i && nx.dataset && nx.dataset.su; renderSetup(); if (key) { const t = document.querySelector(`[data-su="${key}"]`); if (t) t.focus(); } } };
+    i.onchange = () => { readSetup(); if (isPicker(i)) return; if (i.dataset.redraw || i.dataset.su.endsWith('.n') || i.dataset.su.endsWith('.name')) setTimeout(() => { const nx = document.activeElement, key = nx && nx !== i && nx.dataset && nx.dataset.su, val = nx && nx.value; renderSetup(); if (key) { const t = document.querySelector(`[data-su="${key}"]`); if (t) { if (val != null && t.value !== val) t.value = val; t.focus(); } } }, 0); }; // wait until the tap has moved focus, then put it back after redrawing
     if (isPicker(i)) i.onblur = () => { readSetup(); renderSetup(); };
   });
   document.querySelectorAll('#s-setup [data-su], #setupMake, #setupSalary, #setupPayday').forEach(i => { i.oninput = setupLive; });
@@ -1930,6 +1930,7 @@ function setupLive() {
 // what step 1 asks for, checked before moving on ('' when fine); the account filter matches Start's
 const keepAcct = a => !(C.isAcct(a.k) && !a.n.trim() && !String(a.bal ?? '').trim() && a.k !== SU.salaryTo && a.k !== SU.spendTo);
 function step1Error() {
+  SU.cats = SU.cats.filter(c => c.name.trim() || String(c.b ?? '').trim()); // an empty row someone added and left is just dropped
   readSetup();
   const kept = SU.accts.filter(keepAcct), names = kept.map(a => suName(a).toLowerCase());
   const pots = SU.pots.map(p => ({ name: p.name.trim(), any: sat0(p.bal) || sat0(p.monthly) || sat0(p.goal) })).filter(p => p.name || p.any);
