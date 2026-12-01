@@ -898,7 +898,9 @@ function renderAdd() {
   mo.hidden = !isX && !isI && !isT; mo.open = !!(F.more || F.place.trim() || F.note.trim() || F.split.length);
   $('msgs').innerHTML = v.errors.map(x => `<div class="msg err">${esc(tr(x.msg))}</div>`).join('') + v.warnings.map(x => `<div class="msg warn">${esc(tr(x.msg))}</div>`).join('');
   $('save').disabled = !v.ok;
-  $('save').textContent = v.ok && v.warnings.length && !F.confirmed ? tl('Check the warning, then tap to save', 'ตรวจคำเตือน แล้วแตะเพื่อบันทึก') : F.editingId ? tl('Save changes', 'บันทึกการแก้ไข') : tl('Save entry', 'บันทึก');
+  const W = v.ok && v.warnings.length; $('save').classList.toggle('warnbtn', !!W);
+  $('warnBack').hidden = !(W && F.fromWarn && !F.editingId);
+  $('save').textContent = W ? (F.editingId ? tl(`Yes, save changes ฿${fm(e.amount)}`, `ใช่ บันทึกการแก้ไข ฿${fm(e.amount)}`) : e.type === 'income' && e.cat === 'salary' ? tl(`Yes, record salary again ฿${fm(e.amount)}`, `ใช่ จดเงินเดือนซ้ำ ฿${fm(e.amount)}`) : tl(`Yes, save ฿${fm(e.amount)}`, `ใช่ บันทึก ฿${fm(e.amount)}`)) : F.editingId ? tl('Save changes', 'บันทึกการแก้ไข') : tl('Save entry', 'บันทึก');
 }
 $('amt').oninput = ev => { F.amount = ev.target.value; F.confirmed = false; renderAdd(); $('amt').focus(); };
 $('offT').onchange = ev => { F.wasOff = true; F.off = ev.target.checked; renderAdd(); };
@@ -1115,7 +1117,7 @@ function quickSaveIO() {
   if (F.type === 'transfer' && F.tTo === BUY) return saveBuy();
   const e = buildEntry(), v = C.validate(ST, e);
   if (!v.ok) { toast(tr(v.errors[0].msg)); return; }
-  if (v.warnings.length) { F.full = true; renderAdd(); scrollTo(0, 0); return; }
+  if (v.warnings.length) { F.full = true; F.fromWarn = true; F.warnAt = Date.now(); renderAdd(); scrollTo(0, 0); return; }
   const what = $('qSave').textContent.replace(/^(Save:?|บันทึก) /, '');
   const amt = C.toSatang(F.amount || 0), extra = F.type === 'income' && F.incCat === '__repay' ? amt - e.amount : 0;
   commit(e, { msg: tl(`Saved: ${what}`, `บันทึกแล้ว: ${what}`) });
@@ -1123,13 +1125,13 @@ function quickSaveIO() {
   if (extra > 0) { const gift = { type: 'income', date: F.date, amount: extra, to: F.to, cat: 'other-in', note: tl(`${person(F.repay)} gave extra`, `${person(F.repay)}ให้เพิ่ม`) };
     const first = undoStack; commit(gift, { msg: tl(`Saved: ฿${fm(e.amount)} paid back + ฿${fm(extra)} extra as income`, `บันทึกแล้ว: คืน ฿${fm(e.amount)} + ให้เพิ่ม ฿${fm(extra)} (รายรับ)`) });
     const second = undoStack; undoStack = () => { second(); first(); }; }
-  const back = F.fromPlan; F = { ...blankForm(), type: F.picked ? F.type : 'expense', picked: F.picked, incCat: F.incCat === '__repay' ? 'salary' : F.incCat }; // a prefilled move returns to Spend if (back) go('plan'); else renderAdd();
+  const back = F.fromPlan; F = { ...blankForm(), type: F.picked ? F.type : 'expense', picked: F.picked, incCat: F.incCat === '__repay' ? 'salary' : F.incCat }; if (back) go('plan'); else renderAdd(); // a prefilled move returns to Spend
 }
 function quickSave(cat) {
   if (!(C.toSatang(F.amount || 0) > 0) || !cat) return;
   F.cat = cat; const e = buildEntry(), v = C.validate(ST, e);
   if (!v.ok) { toast(tr(v.errors[0].msg)); return; }
-  if (v.warnings.length) { F.full = true; F.cat = cat; renderAdd(); scrollTo(0, 0); return; } // the full form shows the warning and asks before saving
+  if (v.warnings.length) { F.full = true; F.fromWarn = true; F.warnAt = Date.now(); F.cat = cat; renderAdd(); scrollTo(0, 0); return; } // the full form shows the warning and asks before saving
   commit(e, { msg: tl(`Saved ${cn(cat)} ฿${fm(e.amount)}`, `บันทึก ${cn(cat)} ฿${fm(e.amount)} แล้ว`) + (e.shares ? tl(` · friends owe ฿${fm(C.sharesTotal(e))}`, ` · เพื่อนค้าง ฿${fm(C.sharesTotal(e))}`) : '') });
   F = blankForm(); renderAdd(); // back to today and the usual account, so nothing sticks by surprise
 }
@@ -1198,13 +1200,16 @@ const endTour = () => { $('tour').hidden = true; try { localStorage.setItem('tou
 $('tNext').onclick = () => (tourAt < window.TOUR.length - 1 ? showTour(tourAt + 1) : endTour());
 $('tSkip').onclick = endTour;
 $('tourAgain').onclick = () => { go('home'); showTour(0); };
+$('warnBack').onclick = () => { F.full = false; F.fromWarn = false; renderAdd(); };
 $('cancelEdit').onclick = () => { const back = F.back; F = blankForm(); go(back || 'hist'); };
 $('save').onclick = () => {
   const e = buildEntry(), v = C.validate(ST, e, { editingId: F.editingId });
   if (!v.ok) { renderAdd(); return; }
-  if (v.warnings.length && !F.confirmed) { F.confirmed = true; $('save').textContent = tl('Save anyway', 'บันทึกต่อ'); return; }
+  if (v.warnings.length && Date.now() - (F.warnAt || 0) < 600) return; // ignore a reflex tap right after the warning appears
   if (e.type === 'expense' && e.place && !ST.places.some(p => p.n.toLowerCase() === e.place.toLowerCase()) && !C.isPot(e.from) && !C.isPerson(e.from)) ST.places.unshift({ n: e.place, c: e.cat, s: e.from });
-  const wasEdit = F.editingId, back = F.back; commit(e, { editingId: F.editingId });
+  const wasEdit = F.editingId, back = F.back;
+  const what = e.type === 'transfer' ? `${nm(e.from)} → ${nm(e.to)}` : cn(e.cat), when = e.date !== ST.today ? ' · ' + dl(e.date) : '';
+  commit(e, { editingId: F.editingId, msg: (wasEdit ? tl('Updated', 'แก้ไขแล้ว') : tl('Saved', 'บันทึกแล้ว')) + ` · ${what} ฿${fm(e.amount)}${when}` });
   F = blankForm(); go(back || (wasEdit ? 'hist' : 'home'));
 };
 

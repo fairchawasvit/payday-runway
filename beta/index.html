@@ -141,6 +141,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 
 .btn{border:0;border-radius:14px;padding:14px;background:var(--marigold);color:var(--marigold-ink);font-weight:600;font-size:14px;width:100%;transition:transform .15s cubic-bezier(.2,.8,.2,1)}
 .btn:active{transform:scale(.98)}
+.btn.warnbtn{background:var(--marigold);color:#1a1a1a}
 .btn.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
 input{font:inherit;color:var(--ink)}
 .field{border:1px solid var(--line);background:var(--raise);border-radius:10px;padding:7px 10px;font-family:var(--f-num);font-variant-numeric:tabular-nums;text-align:right;width:120px}
@@ -866,6 +867,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     <div class="routes" id="where" hidden></div>
     <div id="msgs" role="alert"></div>
     <button class="btn" id="save">Save entry</button>
+    <button class="btn ghost" id="warnBack" hidden style="margin-top:14px" data-en="No, go back and fix" data-th="ไม่ใช่ กลับไปแก้">No, go back and fix</button>
     <button type="button" class="btn link" id="toQuick" hidden data-en="‹ Back to the keypad" data-th="‹ กลับไปแบบแป้นตัวเลข">‹ Back to the keypad</button>
     </div>
     <div class="qsheet" id="dSheet" hidden><div class="qsbox"><h3 data-en="Details (all optional)" data-th="รายละเอียด (ไม่ใส่ก็ได้)">Details</h3><div id="dSlot" class="dslot"></div><button type="button" class="btn" id="dDone" data-en="Done" data-th="เสร็จ">Done</button></div></div>
