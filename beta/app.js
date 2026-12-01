@@ -736,7 +736,7 @@ function detailHTML(e) {
   if (e.type === 'expense') { const c = cyc(e.date); info.push([tl('Budget cycle', 'รอบงบ'), `${dl(c.start)} – ${dl(c.end)}`]); if (C.isPot(e.from)) info.push([tl('Budget', 'งบ'), tl('Not counted, paid from a pocket', 'ไม่นับ จ่ายจากกอง')]); }
   if (e.note && e.type === 'expense' && e.place) info.push([tl('Note', 'โน้ต'), esc(e.note)]);
   return `<ol class="tl">${ev.map(x => `<li class="${x.ok ? 'ok' : x.wait ? 'wait' : ''}"><span>${x.k}</span><b>${x.v}</b></li>`).join('')}</ol>
-    <div class="tinfo">${info.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+    ${info.length ? '' : '<!--'}<div class="tinfo">${info.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>${info.length ? '' : '-->'}
     <div class="racts"><button class="act" data-edit="${e.id}">${tl('Edit', 'แก้ไข')}</button><button class="act danger" data-del="${e.id}">${tl('Delete', 'ลบ')}</button></div>`;
 }
 function bindRows(root) {
@@ -982,7 +982,7 @@ function renderQuick() {
   $('qSave').textContent = ok ? tl(`Save ${cn(picked)} ฿${fm(amt)}`, `บันทึก ${cn(picked)} ฿${fm(amt)}`) : tl('Save', 'บันทึก');
   if (picked && !top.some(c => c.id === picked)) top[top.length - 1] = live.find(c => c.id === picked); // keep a pick from "Others" visible
   $('qCats').innerHTML = top.map(c => `<button type="button" class="qcat" aria-pressed="${c.id === picked}" data-c="${esc(c.id)}"><svg class="i"><use href="#${CAT_ICO[c.id] || 'i-tag'}"/></svg><span>${esc(L === 'th' ? c.th : c.en)}</span></button>`).join('') +
-    (live.length > top.length ? `<button type="button" class="qcat qmore" data-c="__more"><svg class="i"><use href="#i-list"/></svg><span>${tl('Others', 'อื่นๆ')}</span></button>` : '');
+    (live.length > top.length ? `<button type="button" class="qcat qmore" data-c="__more"><svg class="i"><use href="#i-list"/></svg><span>${tl('More…', 'หมวดอื่น…')}</span></button>` : '');
   $('qCats').querySelectorAll('button').forEach(b => b.onclick = () => {
     if (b.dataset.c === '__more') return sheet(tl('Other categories', 'หมวดอื่นๆ'), live.filter(c => !top.includes(c)).map(c => [c.id, L === 'th' ? c.th : c.en]), picked, k => { F.qcat = k; closeSheet(); PAD = false; renderAdd(); });
     F.qcat = F.qcat === b.dataset.c ? '' : b.dataset.c; if (F.qcat && C.toSatang(F.amount || 0) > 0) return setPad(false); renderQuick();
@@ -1209,7 +1209,7 @@ $('save').onclick = () => {
   if (v.warnings.length && Date.now() - (F.warnAt || 0) < 600) return; // ignore a reflex tap right after the warning appears
   if (e.type === 'expense' && e.place && !ST.places.some(p => p.n.toLowerCase() === e.place.toLowerCase()) && !C.isPot(e.from) && !C.isPerson(e.from)) ST.places.unshift({ n: e.place, c: e.cat, s: e.from });
   const wasEdit = F.editingId, back = F.back;
-  const what = e.type === 'transfer' ? `${nm(e.from)} → ${nm(e.to)}` : cn(e.cat), when = e.date !== ST.today ? ' · ' + dl(e.date) : '';
+  const what = e.type === 'transfer' ? tl('Move ', 'โอน ') + `${nm(e.from)} → ${nm(e.to)}` : e.type === 'income' ? tl('Income ', 'รับ ') + cn(e.cat) : cn(e.cat), when = e.date !== ST.today ? ' · ' + dl(e.date) : '';
   commit(e, { editingId: F.editingId, msg: (wasEdit ? tl('Updated', 'แก้ไขแล้ว') : tl('Saved', 'บันทึกแล้ว')) + ` · ${what} ฿${fm(e.amount)}${when}` });
   F = blankForm(); go(back || (wasEdit ? 'hist' : 'home'));
 };
@@ -1914,7 +1914,7 @@ function setupNumbers() {
   return { unsplit, potSum, billSum, catSum, left: pos(SU.salary) - potSum - billSum - catSum };
 }
 function setupLive() {
-  readSetup(); const n = setupNumbers(), u = $('setupUnsplit');
+  readSetup(); saveDraft(); const n = setupNumbers(), u = $('setupUnsplit');
   u.className = 'unsplit' + (n.unsplit === 0 ? ' ok' : '');
   u.innerHTML = n.unsplit === 0 ? `<span>${tl('MAKE total is fully split', 'แบ่งยอด MAKE ครบแล้ว')}</span><b>฿0</b>`
     : n.unsplit > 0 ? `<span>${tl('Not split into pockets yet', 'ยังไม่ได้แบ่ง')}</span><b>฿${fm(n.unsplit)}</b>`

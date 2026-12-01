@@ -567,7 +567,7 @@ summary{min-height:44px;display:flex;align-items:center}
 .qcat span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qcat:active{transform:scale(.96)}
 .qcats.ready .qcat:not(.qmore){box-shadow:inset 0 0 0 2px var(--marigold)}
-.qmore{color:var(--ink-2)}
+.qmore{color:var(--ink)}
 .qpad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:color-mix(in srgb,var(--ink) 7%,var(--ground));border-radius:16px;padding:6px;margin-top:4px}
 .qpad[hidden]{display:none}
 .qpad button{border:0;background:var(--surface);border-radius:10px;min-height:50px;font-size:24px;font-weight:500;color:var(--ink)}
@@ -765,7 +765,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
   </section>
 
   <section class="screen" id="s-acct" hidden>
-    <div class="top"><div><h1 id="saTitle"></h1><div class="cycle"><span data-en="Balance now" data-th="ยอดตอนนี้">Balance now</span> <b class="num" id="saNow"></b></div></div><button class="lang" id="saBack" data-en="Back" data-th="กลับ">Back</button></div>
+    <div class="top"><div><h1 id="saTitle"></h1><div class="cycle"><span data-en="Balance now" data-th="ยอดตอนนี้">Balance now</span> <b class="num" id="saNow"></b></div></div><button class="lang" id="saBack" data-en="‹ Back" data-th="‹ กลับ">‹ Back</button></div>
     <div class="sec" id="saHold" hidden></div>
     <div class="sec">
       <h2><span class="h" data-en="Check against your bank app" data-th="เช็กยอดกับแอปธนาคาร">Check against your bank app</span></h2>
@@ -903,7 +903,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
   <!-- SPLIT -->
   <section class="screen" id="s-plan" hidden>
-    <div class="top"><div><h1 data-en="Salary plan" data-th="แผนเงินเดือน">Salary plan</h1><div class="cycle" id="cpSub"></div></div><button class="lang" data-back data-en="Back" data-th="กลับ">Back</button></div>
+    <div class="top"><div><h1 data-en="Salary plan" data-th="แผนเงินเดือน">Salary plan</h1><div class="cycle" id="cpSub"></div></div><button class="lang" data-back data-en="‹ Back" data-th="‹ กลับ">‹ Back</button></div>
     <details class="cpfold"><summary data-en="This cycle: budgets, bills, pockets ›" data-th="แผนรอบนี้: งบ บิล กอง (ดู/แก้) ›">This cycle: budgets, bills, pockets ›</summary><div class="cplan" id="cyclePlan"></div></details>
     <div class="sec" style="margin-top:8px"><h2><span class="h" data-en="Move the salary" data-th="โอนเงินเดือน">Move the salary</span><span id="planSub"></span></h2></div>
     <p class="msg warn" id="planOld" hidden></p>
