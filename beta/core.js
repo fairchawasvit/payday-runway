@@ -32,7 +32,7 @@
     if (!Number.isFinite(n)) return NaN;
     return Math.round(n * 100);
   };
-  const baht = s => s / 100;
+  const baht = s => '฿' + (s / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
   // ---------- dates (no time zones: plain calendar math) ----------
   const parse = d => { const [y, m, dd] = d.split('-').map(Number); return { y, m, d: dd }; };
@@ -198,7 +198,7 @@
       if (isPerson(e.from) && (before[e.from] || 0) - e.amount < 0)
         err('repay', `${e.from.slice(7)} only owes you ${baht(Math.max(0, before[e.from] || 0))}`);
       if (isPerson(e.to) && (before[e.to] || 0) + e.amount > 0)
-        warn('overpay', `You only owe ${e.to.slice(7)} ${baht(Math.max(0, -(before[e.to] || 0)))}; the rest becomes money they owe you`);
+        { const owe = Math.max(0, -(before[e.to] || 0)); warn('overpay', owe ? `You only owe ${e.to.slice(7)} ${baht(owe)}; the rest becomes money they owe you` : `You don't owe ${e.to.slice(7)} anything, so this is a loan: they will owe you`); }
     }
     // a second salary in the same cycle is usually a double entry (a bonus belongs under another income type)
     if (e.type === 'income' && e.cat === 'salary' && !e.pre) {

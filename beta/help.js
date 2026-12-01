@@ -84,7 +84,7 @@ window.HELP = {
   friends: {
     th: ['เพื่อนค้างเงิน', [
       'ตอนจดรายจ่าย เปิดฟอร์มเต็มแล้วเลือก "ออกให้เพื่อนด้วยไหม" ใส่ส่วนของเพื่อน ยอดใช้ได้จริงนับแค่ส่วนของคุณ',
-      'เพื่อนคืนเงิน: กด "ได้คืนครบ" ในกล่องต้องจัดการ หรือแก้ยอดที่ได้ในหน้ากระเป๋า ถ้าคืนไม่ครบ']],
+      'เพื่อนคืนเงิน: กด "ได้รับ" ในกล่องต้องจัดการ หรือแก้ยอดที่ได้ในหน้ากระเป๋า ถ้าคืนไม่ครบ']],
     en: ['Friends who owe you', [
       'When recording, open the full form and choose "Paid for friends too?". Safe to spend counts only your share.',
       'Paid back: "Got it all" in To do, or change the amount in Wallet for a part payment.']],
