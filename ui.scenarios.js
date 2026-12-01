@@ -49,45 +49,38 @@ export async function run() {
   save({ type: 'expense', amount: '99', from: 'CARD', cat: 'food', date: '2026-10-05' });
   const oct = C.statements(A.ST, A.ST.today).find(s => s.close === '2026-10-17');
   eq('7 Oct statement total', oct.total / 100, 2004); eq('7 Oct remaining', oct.remaining / 100, 99); eq('7 Oct status', oct.status, 'overdue');
-  A.go('home'); ok('7 banner says overdue', /overdue/.test($('dueTxt').innerText), $('dueTxt').innerText);
+  A.go('home'); ok('7 banner says overdue', /overdue/.test($('todo').querySelector('[data-todo=due]').innerText), $('todo').innerText);
   // 8. recent is by date: the back-dated entry is not first
   ok('8 recent newest first', !/05 Oct/.test($('recent').querySelector('.crow').innerText), $('recent').querySelector('.crow').innerText);
   // 9. partial refund
   const tata0 = bal('person:Alex'); s0 = safe();
-  $('pp-Alex').value = '300'; $('ppl').querySelector('[data-p="Alex"]').click();
+  A.go('wallet'); $('pp-Alex').value = '300'; $('ppl').querySelector('[data-p="Alex"]').click();
   eq('9 Alex owes less', bal('person:Alex'), +(tata0 - 300).toFixed(2)); eq('9 safe +300', safe(), s0 + 300);
   const kh = A.ST.entries.find(e => e.place === 'Hotel');
   const ss = C.shareStatus(A.ST, kh.id).find(x => x.p === 'Alex');
   eq('9 Khao Yai share left (oldest debt first)', ss.left / 100, 450);
   // 10. over-refund blocked
-  n0 = count(); $('pp-Ben').value = '5000'; $('ppl').querySelector('[data-p="Ben"]').click();
+  A.go('wallet'); n0 = count(); $('pp-Ben').value = '5000'; $('ppl').querySelector('[data-p="Ben"]').click();
   eq('10 over-refund not saved', count(), n0);
   // 11. pay Mom the net
   s0 = safe(); const scb0 = bal('SCB');
-  $('pp-Mom').value = '5000'; $('ppl').querySelector('[data-p="Mom"]').click();
+  A.go('wallet'); $('pp-Mom').value = '5000'; $('ppl').querySelector('[data-p="Mom"]').click();
   eq('11 Mom settled', bal('person:Mom'), 0); eq('11 SCB -5000', bal('SCB'), +(scb0 - 5000).toFixed(2)); eq('11 safe unchanged', safe(), s0);
-  // 11b. the user's own example: help 15 h x 200 = 3,000; bills 1,000 + 600 + 5,000 = 6,600; pay Mom 3,600 on payday
-  A.setF({ type: 'income', incCat: 'side', to: 'person:Mom' }); A.go('add');
-  $('hours').value = '15'; $('hours').dispatchEvent(new Event('input'));
-  eq('11b hours fill amount', A.F().amount, '2250.00'); $('save').click(); if (A.F().amount) $('save').click();
-  eq('11b Mom owes me 2250', bal('person:Mom'), 2250);
-  A.go('plan'); const stepTxt = () => $('alloc').innerText;
-  ok('11b plan shows Mom bills 6,600', /6,600/.test(stepTxt()), stepTxt().slice(0, 300));
-  ok('11b plan shows pay Mom 4,350', /Pay Mom the net amount\s*4,350/.test(stepTxt()), stepTxt());
-  const toScbBefore = $('toScb').textContent;
-  $('ck0').click(); $('ck1').click();
-  const allB = C.balances(A.ST);
-  eq('11b after bills Mom is -4350 (incl. future-dated payday)', allB['person:Mom'] / 100, -4350);
-  $('ck2').click(); eq('11b after paying Mom it is 0', C.balances(A.ST)['person:Mom'] || 0, 0);
-  eq('11b rest to SCB unchanged by ticking', $('toScb').textContent, toScbBefore);
-  const sumPlan = A.ST.entries.filter(e => (e.tag || '').startsWith('plan:')).length;
-  eq('11b entries recorded: salary + 3 bills + pay', sumPlan, 5);
-  $('ck1').click(); eq('11b cannot untick bills while Mom paid', A.ST.entries.filter(e => (e.tag || '').startsWith('plan:')).length, 5);
-  $('ck2').click(); $('ck1').click(); $('ck0').click();
-  eq('11b all unticked', A.ST.entries.filter(e => (e.tag || '').startsWith('plan:')).length, 0);
+  // 11b. monthly bills: money is set aside until paid (sample bills were paid on 29 Oct, so nothing is set aside yet)
+  eq('11b nothing set aside', C.safeToSpend(A.ST, A.ST.today).reserved, 0);
+  s0 = safe(); A.ST.bills[0].amount = 150000; // rent goes up from 1,200 to 1,500 this cycle
+  eq('11b 300 more set aside', safe(), s0 - 300);
+  A.setF({ type: 'expense' }); A.go('add'); $('billChips').querySelector('[data-k="b0"]').click();
+  eq('11b bill chip fills the 300 left', A.F().amount, '300.00'); eq('11b bill chip picks the category', A.F().cat, 'rent');
+  $('save').click(); if (A.F().amount) $('save').click();
+  eq('11b paying it does not change safe', safe(), s0 - 300); eq('11b nothing set aside again', C.safeToSpend(A.ST, A.ST.today).reserved, 0);
+  ok('11b entry carries the bill', A.ST.entries.at(-1).bill === 'b0', JSON.stringify(A.ST.entries.at(-1)));
+  A.go('plan'); const stepTxt = $('alloc').innerText;
+  ok('11b plan has no Mom steps', !/Mom/.test(stepTxt), stepTxt);
+  ok('11b plan ends with rest to SCB', /Rest to SCB/.test(stepTxt), stepTxt);
   A.go('home');
   // 12. pay card bill from banner
-  s0 = safe(); const card0 = bal('CARD'); $('payBill').click();
+  s0 = safe(); const card0 = bal('CARD'); $('todo').querySelector('[data-todo=due] button').click();
   eq('12 safe unchanged', safe(), s0); ok('12 card lower', bal('CARD') < card0);
   eq('12 oldest (Oct) statement paid first', C.statements(A.ST, A.ST.today).find(s => s.close === '2026-10-17').remaining, 0);
   // 13. edit an entry, then undo
@@ -104,13 +97,13 @@ export async function run() {
   // 15. salary split ticks record transfers; untick removes
   A.go('plan'); n0 = count();
   $('ck0').click(); eq('15 salary recorded', count(), n0 + 1);
-  $('ck3').click(); eq('15 pocket transfer recorded', count(), n0 + 2);
+  $('ck1').click(); eq('15 pocket transfer recorded', count(), n0 + 2);
   const t1 = A.ST.entries.at(-1); ok('15 transfer K+ -> pocket', t1.from === 'KPLUS' && t1.to.startsWith('pot:'), JSON.stringify(t1));
-  $('ck3').click(); eq('15 untick removes', count(), n0 + 1); $('ck0').click(); eq('15 untick salary', count(), n0);
+  $('ck1').click(); eq('15 untick removes', count(), n0 + 1); $('ck0').click(); eq('15 untick salary', count(), n0);
   // 16. reconcile and adjust
-  A.go('home'); const book = bal('SCB'); $('realScb').value = String(book - 125); $('realScb').dispatchEvent(new Event('input'));
+  A.go('wallet'); const book = bal('SCB'); $('realScb').value = String(book - 125); $('realScb').dispatchEvent(new Event('input'));
   ok('16 diff shown', /−?-?125\.00/.test($('diff').textContent), $('diff').textContent); $('adjBtn').click();
-  eq('16 after adjustment matches', bal('SCB'), +(book - 125).toFixed(2)); A.go('home'); eq('16 diff now zero', $('diff').textContent, '0.00');
+  eq('16 after adjustment matches', bal('SCB'), +(book - 125).toFixed(2)); A.go('wallet'); eq('16 diff now zero', $('diff').textContent, 'Match');
   // 17. pocket with money cannot be archived
   A.go('set'); const before = A.ST.pots.find(p => p.id === 'ins').arch; $('pa0').click();
   eq('17 non-empty pocket not archived', A.ST.pots.find(p => p.id === 'ins').arch, before);

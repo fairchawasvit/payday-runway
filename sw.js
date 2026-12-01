@@ -1,12 +1,12 @@
 /* Offline support. Bump VERSION on every release so phones pick up the new files. */
-const VERSION = 'runway-2026-11-24-5';
-const FILES = ['./', 'index.html', 'core.js', 'store.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'runway-2026-12-01-1';
+const FILES = ['./', 'index.html', 'core.js', 'store.js', 'help.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && !k.startsWith('beta-')).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // The page asks the waiting worker to take over when the user taps "Reload".
 self.addEventListener('message', e => { if (e.data === 'skip') self.skipWaiting(); });
