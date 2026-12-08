@@ -212,6 +212,7 @@ function label(e) {
   if (C.isPerson(e.to)) return tl(`Paid ${person(e.to.slice(7))}`, `โอนให้${person(e.to.slice(7))}`);
   return `${acct(e.from)} → ${acct(e.to)}`;
 }
+const labelN = e => e.type === 'transfer' && e.note ? `${label(e)} · ${e.note}` : label(e); // a transfer's note shows on its row
 // signed effect on "your money" for list display
 function shown(e) {
   if (e.type === 'expense') return { s: -C.myShare(e), cls: '' };
@@ -597,7 +598,7 @@ function wallet() {
   // people
   const ppl = Object.entries(r.people).filter(([, v]) => v !== 0).sort((a, z) => z[1] - a[1]);
   $('pplSec').hidden = !ppl.length;
-  $('pplSum').textContent = r.owedToMe ? `+${fm(r.owedToMe)}` : '';
+  $('pplSum').textContent = r.owedToMe ? `+฿${fm(r.owedToMe)}` : '';
   $('ppl').innerHTML = ppl.map(([k, v]) => `<div class="prow"><div class="pl"><b>${esc(person(k))}</b><small>${v > 0 ? tl('owes you', 'ค้างคุณ') : tl('you owe', 'คุณค้าง')} <span class="num">฿${fm(Math.abs(v))}</span></small></div>
     <button class="act" data-p="${esc(k)}" data-dir="${v > 0 ? 'in' : 'out'}">${v > 0 ? tl('Received', 'ได้รับ') : tl('Paid', 'จ่ายแล้ว')}</button></div>`).join('');
   $('ppl').querySelectorAll('[data-p]').forEach(btn => btn.onclick = () => {
@@ -631,7 +632,7 @@ function renderAcct() {
   const rows = ST.entries.filter(e => (e.from === k || e.to === k || e.acct === k) && e.date >= c.start && e.date <= end).sort((a, z) => a.date < z.date ? -1 : a.date > z.date ? 1 : a.id - z.id);
   const live = rows.filter(e => !(e.pre || e.off)), off = rows.filter(e => e.pre || e.off);
   let run = before; const lines = live.map(e => { const d = deltaFor(e, k); run += d; return { e, d, run }; });
-  const ln = (e, d, run) => `<div class="sl"><span class="sd">${dl(e.date)}</span><span class="sn">${esc(label(e))}</span><span class="sv"><b class="num ${d >= 0 ? 'pos' : ''}">${d >= 0 ? '+' : '−'}${fm(Math.abs(d))}</b>${run === null ? '' : `<small class="num">${tl('bal', 'คงเหลือ')} ${fm(run)}</small>`}</span></div>`;
+  const ln = (e, d, run) => `<div class="sl"><span class="sd">${dl(e.date)}</span><span class="sn">${esc(labelN(e))}</span><span class="sv"><b class="num ${d >= 0 ? 'pos' : ''}">${d >= 0 ? '+' : '−'}${fm(Math.abs(d))}</b>${run === null ? '' : `<small class="num">${tl('bal', 'คงเหลือ')} ${fm(run)}</small>`}</span></div>`;
   const inS = lines.filter(x => x.d > 0).reduce((t, x) => t + x.d, 0), outS = lines.filter(x => x.d < 0).reduce((t, x) => t - x.d, 0);
   $('saSum').innerHTML = `<div class="ln"><span class="k">${tl('Start of cycle', 'ยอดต้นรอบ')} ${dl(c.start)}</span><span class="num">${fm(before)}</span></div>
     <div class="ln"><span class="k">${tl('In', 'เข้า')}</span><span class="num pos">+${fm(inS)}</span></div>
@@ -681,7 +682,7 @@ document.querySelectorAll('#s-set .fold > h2').forEach(h => {
   const ic = document.createElement('span'); ic.className = 'sico'; ic.innerHTML = `<svg class="i"><use href="#${SICO[t.dataset.en] || 'i-dot'}"/></svg>`; h.prepend(ic);
   h.onclick = () => { if ($('s-set').classList.contains('sub')) return; openFold(t.dataset.en); };
 });
-function closeSub() { $('s-set').classList.remove('sub'); document.querySelectorAll('#s-set .fold.open').forEach(x => x.classList.remove('open')); $('setBack').hidden = true; }
+function closeSub() { $('s-set').classList.remove('sub'); document.querySelectorAll('#s-set .fold.open').forEach(x => x.classList.remove('open')); $('setBack').hidden = true; $('setTitle').textContent = tl('Settings', 'ตั้งค่า'); }
 $('setBack').onclick = () => { closeSub(); scrollTo(0, 0); };
 function setSubs() {
   const n = (k, en, th) => tl(`${k} ${en}`, `${k} ${th}`);
@@ -693,7 +694,7 @@ function setSubs() {
     Backup: ST.lastBackup ? tl(`Last backup ${dly(ST.lastBackup)}`, `สำรองล่าสุด ${dly(ST.lastBackup)}`) : tl('No backup yet', 'ยังไม่เคยสำรอง') };
   document.querySelectorAll('#s-set .fold > h2').forEach(h => { h.querySelector('.ssub').textContent = sub[h.querySelector('.h').dataset.en] || ''; });
 }
-function openFold(en) { const h = [...document.querySelectorAll('#s-set .fold > h2 .h')].find(x => x.dataset.en === en); if (!h) return; closeSub(); h.closest('.fold').classList.add('open'); $('s-set').classList.add('sub'); $('setBack').hidden = false; scrollTo(0, 0); }
+function openFold(en) { const h = [...document.querySelectorAll('#s-set .fold > h2 .h')].find(x => x.dataset.en === en); if (!h) return; closeSub(); h.closest('.fold').classList.add('open'); $('s-set').classList.add('sub'); $('setBack').hidden = false; $('setTitle').textContent = h.textContent; scrollTo(0, 0); }
 
 // ---------- entry rows (shared by home and history) ----------
 let openId = null;
@@ -701,7 +702,7 @@ function rowHTML(e) {
   const st = e.type === 'expense' && e.shares ? C.shareStatus(ST, e.id) : [], wait = st.some(s => s.left > 0);
   const tags = [e.type === 'expense' ? acct(e.from) : e.type === 'income' ? acct(e.to) : e.type === 'buy' ? acct(e.acct) : '', st.length ? st.map(s => s.p).join(', ') : ''].filter(Boolean);
   return `<div class="hwrap"><button class="crow" data-id="${e.id}" aria-expanded="${openId === e.id}"><span class="dt">${String(+e.date.slice(8)).padStart(2, '0')} ${MN()[+e.date.slice(5, 7) - 1]}</span>
-    <span class="nm">${esc(label(e))} <em>${e.type === 'expense' && label(e) !== cn(e.cat) ? '· ' + esc(cn(e.cat)) + ' ' : ''}${tags.length ? '· ' + esc(tags.join(' · ')) : ''}</em>${wait ? '<span class="dotw" title="waiting refund"></span>' : ''}${e.pre || e.off ? `<span class="pill">${e.off ? tl('paid outside', 'จ่ายนอกแอป') : tl('not deducted', 'ไม่หักยอด')}</span>` : ''}</span>${e.pre || e.off ? money(e).replace('class="num ', 'class="num prev ') : money(e)}</button>
+    <span class="nm">${esc(labelN(e))} <em>${e.type === 'expense' && label(e) !== cn(e.cat) ? '· ' + esc(cn(e.cat)) + ' ' : ''}${tags.length ? '· ' + esc(tags.join(' · ')) : ''}</em>${wait ? '<span class="dotw" title="waiting refund"></span>' : ''}${e.pre || e.off ? `<span class="pill">${e.off ? tl('paid outside', 'จ่ายนอกแอป') : tl('not deducted', 'ไม่หักยอด')}</span>` : ''}</span>${e.pre || e.off ? money(e).replace('class="num ', 'class="num prev ') : money(e)}</button>
     ${openId === e.id ? detailHTML(e) : ''}</div>`;
 }
 // the payment that finished paying this statement (payments settle the oldest statement first)
@@ -728,13 +729,13 @@ function detailHTML(e) {
       : { at: '9999', wait: 1, k: tl(`${s.p} still owes`, `${s.p} ยังค้าง`), v: `฿${fm(s.left)}${s.left < s.amount ? tl(` of ${fm(s.amount)}`, ` จาก ${fm(s.amount)}`) : ''}` });
   } else {
     if (e.type === 'buy') ev.push({ at: e.date, ok: 1, k: tl('Bought', 'ซื้อ'), v: `${D(e.date)} · ${esc(e.name)} ${tl('with', 'ด้วยเงินใน')} ${esc(acct(e.acct))} ฿${fm(e.amount)} · ${tl('balance unchanged', 'ยอดเงินไม่เปลี่ยน')}` });
-    else ev.push({ at: e.date, ok: 1, k: e.type === 'income' ? tl('Received', 'ได้รับ') : tl('Moved', 'โอน'), v: `${D(e.date)} · ${e.type === 'income' ? acct(e.to) : acct(e.from) + ' → ' + acct(e.to)} ฿${fm(e.amount)}` });
+    else ev.push({ at: e.date, ok: 1, k: C.isPerson(e.from) ? tl('Friend paid back', 'เพื่อนคืนเงิน') : e.type === 'income' ? tl('Received', 'ได้รับ') : tl('Moved', 'โอน'), v: `${D(e.date)} · ${e.type === 'income' ? acct(e.to) : acct(e.from) + ' → ' + acct(e.to)} ฿${fm(e.amount)}` });
   }
   ev.sort((a, b) => (!!a.wait - !!b.wait) || String(a.at).localeCompare(String(b.at)));
   const info = [];
   if (e.type === 'expense' && e.shares) info.push([tl('My share', 'ส่วนของฉัน'), `฿${fm(C.myShare(e))} ${tl('of', 'จาก')} ฿${fm(e.amount)}`]);
   if (e.type === 'expense') { const c = cyc(e.date); info.push([tl('Budget cycle', 'รอบงบ'), `${dl(c.start)} – ${dl(c.end)}`]); if (C.isPot(e.from)) info.push([tl('Budget', 'งบ'), tl('Not counted, paid from a pocket', 'ไม่นับ จ่ายจากกอง')]); }
-  if (e.note && e.type === 'expense' && e.place) info.push([tl('Note', 'โน้ต'), esc(e.note)]);
+  if (e.note && (e.type === 'transfer' || e.type === 'buy' || e.place)) info.push([tl('Note', 'โน้ต'), esc(e.note)]);
   return `<ol class="tl">${ev.map(x => `<li class="${x.ok ? 'ok' : x.wait ? 'wait' : ''}"><span>${x.k}</span><b>${x.v}</b></li>`).join('')}</ol>
     ${info.length ? '' : '<!--'}<div class="tinfo">${info.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>${info.length ? '' : '-->'}
     <div class="racts"><button class="act" data-edit="${e.id}">${tl('Edit', 'แก้ไข')}</button><button class="act danger" data-del="${e.id}">${tl('Delete', 'ลบ')}</button></div>`;
@@ -982,7 +983,7 @@ function renderQuick() {
   $('qSave').textContent = ok ? tl(`Save ${cn(picked)} ฿${fm(amt)}`, `บันทึก ${cn(picked)} ฿${fm(amt)}`) : tl('Save', 'บันทึก');
   if (picked && !top.some(c => c.id === picked)) top[top.length - 1] = live.find(c => c.id === picked); // keep a pick from "Others" visible
   $('qCats').innerHTML = top.map(c => `<button type="button" class="qcat" aria-pressed="${c.id === picked}" data-c="${esc(c.id)}"><svg class="i"><use href="#${CAT_ICO[c.id] || 'i-tag'}"/></svg><span>${esc(L === 'th' ? c.th : c.en)}</span></button>`).join('') +
-    (live.length > top.length ? `<button type="button" class="qcat qmore" data-c="__more"><svg class="i"><use href="#i-list"/></svg><span>${tl('More…', 'หมวดอื่น…')}</span></button>` : '');
+    (live.length > top.length ? `<button type="button" class="qcat qmore" data-c="__more"><svg class="i"><use href="#i-list"/></svg><span>${tl('More', 'เพิ่มเติม')}</span></button>` : '');
   $('qCats').querySelectorAll('button').forEach(b => b.onclick = () => {
     if (b.dataset.c === '__more') return sheet(tl('Other categories', 'หมวดอื่นๆ'), live.filter(c => !top.includes(c)).map(c => [c.id, L === 'th' ? c.th : c.en]), picked, k => { F.qcat = k; closeSheet(); PAD = false; renderAdd(); });
     F.qcat = F.qcat === b.dataset.c ? '' : b.dataset.c; if (F.qcat && C.toSatang(F.amount || 0) > 0) return setPad(false); renderQuick();
@@ -1069,8 +1070,8 @@ function renderQuickIO() {
   if (F.fromPlan) $('qAfter').innerHTML = `<span class="pill">${tl('From the salary plan', 'จากแผนเงินเดือน')}</span> ` + $('qAfter').innerHTML;
   $('qTo').hidden = isI; $('qTo').innerHTML = `${tl('To', 'ไป')} <b>${esc(acct(F.tTo))}</b>`;
   $('qDate').innerHTML = dateLbl();
-  $('qMore').hidden = repay;
-  $('qMore').innerHTML = F.note.trim() ? `<b>${tl('Note', 'โน้ต')}: ${esc(F.note.trim())}</b>` : isI ? tl('+ From whom / note', '+ รับจากใคร / โน้ต') : tl('+ Note', '+ โน้ต');
+  $('qMore').hidden = false; // a repayment can carry a note too (why it was short, etc.)
+  $('qMore').innerHTML = F.note.trim() ? `<b>${tl('Note', 'โน้ต')}: ${esc(F.note.trim())}</b>` : isI && !repay ? tl('+ From whom / note', '+ รับจากใคร / โน้ต') : tl('+ Note', '+ โน้ต');
   let tiles = '';
   if (isI) {
     tiles = [...ST.incCats.filter(c => !c.arch).map(c => [c.id, L === 'th' ? c.th : c.en, 'i-tag']), ['__repay', tl('Friend paid back', 'เพื่อนคืนเงิน'), 'i-user'], ['__newinc', tl('+ New kind', '+ ประเภทใหม่'), 'i-plus']]
@@ -1189,7 +1190,7 @@ $('hsMore').onclick = () => { $('helpSheet').hidden = true; go('set'); openFold(
     const b = document.createElement('button'); b.type = 'button'; b.className = 'qbtn'; b.textContent = '?'; b.dataset.help = k;
     b.setAttribute('aria-label', L === 'th' ? 'วิธีใช้' : 'Help'); b.onclick = ev => { ev.stopPropagation(); openHelp(k); };
     if (corner) { el.style.position = 'relative'; b.style.cssText = 'position:absolute;top:6px;right:6px;margin:0'; }
-    el.append(b); });
+    const h = !corner && el.querySelector(':scope > .h'); if (h && h.nextElementSibling) { h.after(b); b.style.margin = '-12px auto -12px -4px'; } else el.append(b); }); // "?" sits by the heading, the total stays right
 // short tour, once after setup (and again from the How-to page)
 let tourAt = 0;
 function showTour(at = 0) { tourAt = at; const T = window.TOUR, x = T[at][L === 'th' ? 'th' : 'en'];
