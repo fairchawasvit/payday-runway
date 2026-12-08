@@ -598,7 +598,7 @@ function wallet() {
   // people
   const ppl = Object.entries(r.people).filter(([, v]) => v !== 0).sort((a, z) => z[1] - a[1]);
   $('pplSec').hidden = !ppl.length;
-  $('pplSum').textContent = r.owedToMe ? `+${fm(r.owedToMe)}` : '';
+  $('pplSum').textContent = r.owedToMe ? `+฿${fm(r.owedToMe)}` : '';
   $('ppl').innerHTML = ppl.map(([k, v]) => `<div class="prow"><div class="pl"><b>${esc(person(k))}</b><small>${v > 0 ? tl('owes you', 'ค้างคุณ') : tl('you owe', 'คุณค้าง')} <span class="num">฿${fm(Math.abs(v))}</span></small></div>
     <button class="act" data-p="${esc(k)}" data-dir="${v > 0 ? 'in' : 'out'}">${v > 0 ? tl('Received', 'ได้รับ') : tl('Paid', 'จ่ายแล้ว')}</button></div>`).join('');
   $('ppl').querySelectorAll('[data-p]').forEach(btn => btn.onclick = () => {
@@ -682,7 +682,7 @@ document.querySelectorAll('#s-set .fold > h2').forEach(h => {
   const ic = document.createElement('span'); ic.className = 'sico'; ic.innerHTML = `<svg class="i"><use href="#${SICO[t.dataset.en] || 'i-dot'}"/></svg>`; h.prepend(ic);
   h.onclick = () => { if ($('s-set').classList.contains('sub')) return; openFold(t.dataset.en); };
 });
-function closeSub() { $('s-set').classList.remove('sub'); document.querySelectorAll('#s-set .fold.open').forEach(x => x.classList.remove('open')); $('setBack').hidden = true; }
+function closeSub() { $('s-set').classList.remove('sub'); document.querySelectorAll('#s-set .fold.open').forEach(x => x.classList.remove('open')); $('setBack').hidden = true; $('setTitle').textContent = tl('Settings', 'ตั้งค่า'); }
 $('setBack').onclick = () => { closeSub(); scrollTo(0, 0); };
 function setSubs() {
   const n = (k, en, th) => tl(`${k} ${en}`, `${k} ${th}`);
@@ -694,7 +694,7 @@ function setSubs() {
     Backup: ST.lastBackup ? tl(`Last backup ${dly(ST.lastBackup)}`, `สำรองล่าสุด ${dly(ST.lastBackup)}`) : tl('No backup yet', 'ยังไม่เคยสำรอง') };
   document.querySelectorAll('#s-set .fold > h2').forEach(h => { h.querySelector('.ssub').textContent = sub[h.querySelector('.h').dataset.en] || ''; });
 }
-function openFold(en) { const h = [...document.querySelectorAll('#s-set .fold > h2 .h')].find(x => x.dataset.en === en); if (!h) return; closeSub(); h.closest('.fold').classList.add('open'); $('s-set').classList.add('sub'); $('setBack').hidden = false; scrollTo(0, 0); }
+function openFold(en) { const h = [...document.querySelectorAll('#s-set .fold > h2 .h')].find(x => x.dataset.en === en); if (!h) return; closeSub(); h.closest('.fold').classList.add('open'); $('s-set').classList.add('sub'); $('setBack').hidden = false; $('setTitle').textContent = h.textContent; scrollTo(0, 0); }
 
 // ---------- entry rows (shared by home and history) ----------
 let openId = null;
@@ -729,7 +729,7 @@ function detailHTML(e) {
       : { at: '9999', wait: 1, k: tl(`${s.p} still owes`, `${s.p} ยังค้าง`), v: `฿${fm(s.left)}${s.left < s.amount ? tl(` of ${fm(s.amount)}`, ` จาก ${fm(s.amount)}`) : ''}` });
   } else {
     if (e.type === 'buy') ev.push({ at: e.date, ok: 1, k: tl('Bought', 'ซื้อ'), v: `${D(e.date)} · ${esc(e.name)} ${tl('with', 'ด้วยเงินใน')} ${esc(acct(e.acct))} ฿${fm(e.amount)} · ${tl('balance unchanged', 'ยอดเงินไม่เปลี่ยน')}` });
-    else ev.push({ at: e.date, ok: 1, k: e.type === 'income' ? tl('Received', 'ได้รับ') : tl('Moved', 'โอน'), v: `${D(e.date)} · ${e.type === 'income' ? acct(e.to) : acct(e.from) + ' → ' + acct(e.to)} ฿${fm(e.amount)}` });
+    else ev.push({ at: e.date, ok: 1, k: C.isPerson(e.from) ? tl('Friend paid back', 'เพื่อนคืนเงิน') : e.type === 'income' ? tl('Received', 'ได้รับ') : tl('Moved', 'โอน'), v: `${D(e.date)} · ${e.type === 'income' ? acct(e.to) : acct(e.from) + ' → ' + acct(e.to)} ฿${fm(e.amount)}` });
   }
   ev.sort((a, b) => (!!a.wait - !!b.wait) || String(a.at).localeCompare(String(b.at)));
   const info = [];
