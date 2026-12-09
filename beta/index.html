@@ -509,7 +509,6 @@ nav.bar button{font-size:13px}.pill{font-size:13px}
 nav.bar button{position:relative}
 nav.bar button .dot{position:absolute;top:8px;left:calc(50% + 6px);width:8px;height:8px;border-radius:50%;background:var(--debit);box-shadow:0 0 0 2px var(--surface)}
 .strip button.negk{box-shadow:var(--shadow)}.strip button.negk small::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--debit);margin-right:6px;vertical-align:middle}
-#hfBox{padding:4px 14px}#hfBox summary{min-height:44px;align-items:center}
 .strip{scroll-snap-type:x mandatory}.strip button{scroll-snap-align:start}
 .addrow input,.addrow button{min-height:44px;font-size:16px}
 input[type=date]{min-height:44px}
@@ -681,9 +680,29 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .runway{box-shadow:var(--shadow),inset 0 0 0 1px rgba(255,255,255,.12)}}
 input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
 #s-set.sub .fold.open > h2{display:none} /* the page title already names this sub-page */
+
+/* history: search + filter on one row, filter panel, two-line rows */
+.hqbar{display:flex;gap:8px;align-items:center}.hqbar #hq{flex:1;min-width:0;margin:0}
+.fbtn{position:relative;flex:none;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:15px}
+.fbtn[aria-expanded="true"]{border-color:var(--ink)}
+.fdot{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--marigold)}
+.fpill:empty{display:none}.fpill{display:flex;gap:6px}
+.fpanel{background:var(--surface);border-radius:16px;padding:12px 14px 14px}
+.fpanel h4{font-size:12px;font-weight:600;color:var(--ink-3);margin:12px 0 6px}
+.chips.frow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}.chips.frow::-webkit-scrollbar{display:none}
+.chips.frow .chip,.chips.frow button{flex:none;white-space:nowrap}
+#mjump button{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:8px 14px;font-size:14px}
+.ledger.detail .crow{grid-template-columns:1fr auto}.ledger.detail .crow .dt{display:none}
+.crow{align-items:center}.crow .dt{align-self:start;padding-top:1px}
+.crow .nm{display:flex;flex-direction:column;min-width:0;white-space:normal;overflow:visible}
+.crow .n1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.crow .n2{font-style:normal;color:var(--ink-3);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wrow .k small{white-space:nowrap}
+.mon{align-items:center;gap:10px}.mon .mt{display:flex;flex-direction:column;min-width:0}.mon .mt small{margin-left:0}.mon .ms{white-space:nowrap;flex:none;display:flex;align-items:center}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5M5 9v9M9.5 9v9M14.5 9v9M19 9v9M3 20h18"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-split" viewBox="0 0 24 24"><path d="M12 3v6M12 9l-6 6v6M12 9l6 6v6"/></symbol>
@@ -880,13 +899,17 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
 
   <!-- HISTORY -->
   <section class="screen" id="s-hist" hidden>
-    <div class="top"><div><h1 data-en="History" data-th="ประวัติ">History</h1><div class="cycle" data-en="Tap an entry for its dates, edit or delete" data-th="แตะรายการเพื่อดูวันที่ แก้ไข หรือลบ">Tap an entry</div></div><button class="lang" id="histBack" hidden>Back</button></div>
+    <div class="top"><div><h1 data-en="History" data-th="ประวัติ">History</h1><div class="cycle" data-en="Tap an entry to see or edit it" data-th="แตะรายการเพื่อดูหรือแก้ไข">Tap an entry</div></div><button class="lang" id="histBack" hidden>Back</button></div>
     <div class="tabs2 hs" style="grid-template-columns:repeat(3,1fr)"><button data-hs="hist" data-en="Entries" data-th="รายการ">Entries</button><button data-hs="sum:m" data-en="This cycle" data-th="สรุปรอบนี้">This cycle</button><button data-hs="sum:y" data-en="Whole year" data-th="สรุปทั้งปี">Whole year</button></div>
-    <input class="note" id="hq" type="search" data-ph-en="Search place, note, friend…" data-ph-th="ค้นหาร้าน โน้ต เพื่อน…" placeholder="Search" aria-label="Search">
-    <details class="more" id="hfBox"><summary><span data-en="Filter and view" data-th="ตัวกรองและการแสดงผล">Filter and view</span> <small id="hfNow"></small></summary>
-    <div class="seg seg3" id="hv" role="group" aria-label="View"></div>
-    <div class="chips" id="hf" style="margin-top:10px"></div></details>
-    <div class="mjump" id="mjump"></div>
+    <div class="hqbar"><input class="note" id="hq" type="search" data-ph-en="Search place, note, friend…" data-ph-th="ค้นหาร้าน โน้ต เพื่อน…" placeholder="Search" aria-label="Search"><button type="button" class="fbtn" id="hfBtn" aria-expanded="false" aria-controls="hfPanel"><span data-en="Filter" data-th="ตัวกรอง">Filter</span><i class="fdot" id="hfDot" hidden></i></button></div>
+    <div class="fpill" id="hfPill"></div>
+    <div class="fpanel" id="hfPanel" hidden>
+      <div class="seg seg3" id="hv" role="group" aria-label="View"></div>
+      <h4 data-en="Type" data-th="ประเภท">Type</h4><div class="chips frow" id="hfType"></div>
+      <h4 data-en="Account" data-th="บัญชี">Account</h4><div class="chips frow" id="hfAcct"></div>
+      <div id="hfPplW"><h4 data-en="People (recent)" data-th="คน (ล่าสุด)">People</h4><div class="chips frow" id="hfPpl"></div></div>
+      <div id="mjumpW"><h4 data-en="Go to cycle" data-th="ไปที่รอบ">Go to cycle</h4><div class="chips frow" id="mjump"></div></div>
+    </div>
     <div id="hlist" style="display:flex;flex-direction:column;gap:14px"></div>
   </section>
 

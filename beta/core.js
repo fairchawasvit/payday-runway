@@ -498,6 +498,12 @@
     }
     return by;
   }
+  // budget for a run of cycles: each cycle's own plan (overrides included, bills taken out), summed, never base x n
+  function periodBudget(state, starts) {
+    const byCat = {}; let total = 0;
+    for (const s of starts) { const p = planFor(state, s); for (const id in p.cats) { byCat[id] = (byCat[id] || 0) + p.cats[id]; total += p.cats[id]; } }
+    return { byCat, total };
+  }
   function cycleStatus(state, asOf) {
     const cycle = cycleOf(asOf, state.payday), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
     const plan = planFor(state, cycle.start), by = catSpend(state, cycle.start, cycle.end);
@@ -546,7 +552,7 @@
     return { amount, fromCats, gap: amount - fromCats, from };
   }
 
-  root.LedgerCore = { billLedger, holdings, invested, potBack, salaryProgress, sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
+  root.LedgerCore = { billLedger, holdings, invested, potBack, salaryProgress, sweep, cycleStatus, planFor, catSpend, periodBudget, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
     balances, validate, statements, spending, safeToSpend,
     personHistory, shareStatus, myShare, sharesTotal, isPot, isPerson, isAsset, isAcct, isCard, isLiquid, isInvest, isSpendable, ASSETS, LIQUID };
   if (typeof module !== 'undefined') module.exports = root.LedgerCore;

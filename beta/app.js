@@ -220,7 +220,7 @@ function shown(e) {
   if (C.isPerson(e.from)) return { s: e.amount, cls: 'pos' };
   return { s: e.amount, cls: 'move' };
 }
-const money = (e) => { const v = shown(e); if (e.type === 'expense' && e.shares && e.shares.length) return `<span class="num amtcol">−${fm(e.amount)}<small class="myshare">${tl('mine', 'ส่วนฉัน')} ${fm(C.myShare(e))}</small></span>`; return v.cls === 'move' ? `<span class="num mv">⇄ ${fm(v.s)}</span>` : `<span class="num ${v.cls}">${v.s > 0 ? '+' : '−'}${fm(Math.abs(v.s))}</span>`; };
+const money = (e) => { const v = shown(e); if (e.type === 'expense' && e.shares && e.shares.length) return `<span class="num amtcol">−${fm(e.amount)}<small class="myshare">${C.myShare(e) ? `${tl('mine', 'ส่วนฉัน')} ${fm(C.myShare(e))}` : tl('all for them', 'ออกให้ทั้งหมด')}</small></span>`; return v.cls === 'move' ? `<span class="num mv">⇄ ${fm(v.s)}</span>` : `<span class="num ${v.cls}">${v.s > 0 ? '+' : '−'}${fm(Math.abs(v.s))}</span>`; };
 const sorted = () => [...ST.entries].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
 
 // ---------- commit with undo ----------
@@ -568,15 +568,15 @@ function wallet() {
   const accts = liveAccts();
   $('wAcctSum').textContent = fmS(accts.reduce((s, k) => s + (b[k] || 0), 0));
   const wr = (hf, ico, name, sub, val, cls = '') => `<button class="wrow" data-hf="${esc(hf)}"><span class="sico" style="margin:0"><svg class="i"><use href="#${ico}"/></svg></span><span class="k">${esc(name)}${sub ? `<small>${sub}</small>` : ''}</span><b class="num ${cls}">${val}</b><span class="chev">›</span></button>`;
-  $('wAccts').innerHTML = accts.map(k => wr('a:' + k, k === 'CASH' ? 'i-wallet' : 'i-home', acct(k), [k === ST.salaryTo ? tl('salary in', 'เงินเดือนเข้า') : '', k === ST.spendTo ? tl('spending', 'ใช้จ่ายประจำ') : ''].filter(Boolean).join(' · '), fm(b[k] || 0))).join('');
+  $('wAccts').innerHTML = accts.map(k => wr('a:' + k, (ST.accounts.find(a => a.k === k) || {}).inv ? 'i-chart' : 'i-bank', acct(k), [k === ST.salaryTo ? tl('salary in', 'เงินเดือนเข้า') : '', k === ST.spendTo ? tl('spending', 'ใช้จ่ายประจำ') : ''].filter(Boolean).join(' · '), fm(b[k] || 0))).join('');
   const cards = liveCards();
   $('wCardSec').hidden = !cards.length;
   const owedAll = cards.reduce((s, k) => s + cardOwed(k), 0); $('wCardSum').textContent = '฿' + fm(owedAll); $('wCardSum').classList.toggle('neg', owedAll > 0);
   $('wCards').innerHTML = cards.map(k => { const sts = C.statements(ST, ST.today, k), billed = sts.filter(s => s.closed && s.remaining > 0), open = sts.filter(s => !s.closed);
     const openAmt = open.reduce((t, s) => t + s.remaining, 0), nx = open[0] || C.cardStatementOf(ST, k, ST.today);
     // the same two numbers the bank's card app shows: the bill to pay, and what is not billed yet
-    const sub = [...billed.map(s => tl(`Bill ฿${fm(s.remaining)} · pay by ${dl(s.due)}`, `บิล ฿${fm(s.remaining)} · จ่ายภายใน ${dl(s.due)}`)),
-      tl(`Not billed ฿${fm(openAmt)} · closes ${dl(nx.close)}`, `ยังไม่ออกบิล ฿${fm(openAmt)} · สรุป ${dl(nx.close)}`)].join('<br>');
+    const sub = [...billed.map(s => tl(`Bill ฿${fm(s.remaining)} · pay by ${dl(s.due)}`, `บิล ฿${fm(s.remaining)} · ครบ ${dl(s.due)}`)),
+      tl(`Not billed ฿${fm(openAmt)}<br>closes ${dl(nx.close)}`, `ยังไม่ออกบิล ฿${fm(openAmt)}<br>สรุปยอด ${dl(nx.close)}`)].join('<br>');
     return wr('cards', 'i-card', acct(k), sub, fm(cardOwed(k)), cardOwed(k) > 0 ? 'neg' : ''); }).join('');
   document.querySelectorAll('#s-wallet [data-hf]').forEach(x => x.onclick = () => { if (x.dataset.hf.startsWith('a:')) return openAcct(x.dataset.hf.slice(2)); HF = x.dataset.hf; go('hist'); });
   // loans on bills
@@ -689,6 +689,7 @@ function setSubs() {
   const sub = { Accounts: liveAccts().map(acct).join(' · '), 'Credit cards': liveCards().length ? liveCards().map(acct).join(' · ') : tl('None', 'ไม่มี'),
     'Monthly must-pay bills': n((ST.bills || []).length, 'bills', 'รายการ'), Salary: tl(`Cycle from day ${payDay().day} · `, `รอบเริ่มวันที่ ${payDay().day} · `) + `${acct(ST.salaryTo)} → ${acct(ST.spendTo)}`,
     Pockets: n(ST.pots.filter(p => !p.arch).length, 'pockets', 'กอง'), Categories: n(ST.cats.filter(c => !c.arch).length, 'categories', 'หมวด'),
+    People: (fl => fl.length ? fl.slice(0, 3).map(person).join(' · ') + (fl.length > 3 ? ` +${fl.length - 3}` : '') : tl('None yet', 'ยังไม่มี'))(friendList()),
     'Starting balances': tl('Fix a typo from day one', 'แก้เลขที่กรอกผิดตอนเริ่ม'), Appearance: { system: tl('Follows the phone', 'ตามเครื่อง'), light: tl('Light', 'สว่าง'), dark: tl('Dark', 'มืด') }[PREF.theme],
     'How to use': tl(`${window.HELP_ORDER.length} topics`, `${window.HELP_ORDER.length} หัวข้อ`),
     Backup: ST.lastBackup ? tl(`Last backup ${dly(ST.lastBackup)}`, `สำรองล่าสุด ${dly(ST.lastBackup)}`) : tl('No backup yet', 'ยังไม่เคยสำรอง') };
@@ -701,8 +702,9 @@ let openId = null;
 function rowHTML(e) {
   const st = e.type === 'expense' && e.shares ? C.shareStatus(ST, e.id) : [], wait = st.some(s => s.left > 0);
   const tags = [e.type === 'expense' ? acct(e.from) : e.type === 'income' ? acct(e.to) : e.type === 'buy' ? acct(e.acct) : '', st.length ? st.map(s => s.p).join(', ') : ''].filter(Boolean);
+  const meta = [e.type === 'expense' && label(e) !== cn(e.cat) ? cn(e.cat) : '', ...tags].filter(Boolean);
   return `<div class="hwrap"><button class="crow" data-id="${e.id}" aria-expanded="${openId === e.id}"><span class="dt">${String(+e.date.slice(8)).padStart(2, '0')} ${MN()[+e.date.slice(5, 7) - 1]}</span>
-    <span class="nm">${esc(labelN(e))} <em>${e.type === 'expense' && label(e) !== cn(e.cat) ? '· ' + esc(cn(e.cat)) + ' ' : ''}${tags.length ? '· ' + esc(tags.join(' · ')) : ''}</em>${wait ? '<span class="dotw" title="waiting refund"></span>' : ''}${e.pre || e.off ? `<span class="pill">${e.off ? tl('paid outside', 'จ่ายนอกแอป') : tl('not deducted', 'ไม่หักยอด')}</span>` : ''}</span>${e.pre || e.off ? money(e).replace('class="num ', 'class="num prev ') : money(e)}</button>
+    <span class="nm"><span class="n1">${esc(labelN(e))}${wait ? `<span class="dotw" title="${esc(tl('waiting refund', 'รอเพื่อนคืน'))}"></span>` : ''}${e.pre || e.off ? `<span class="pill">${e.off ? tl('paid outside', 'จ่ายนอกแอป') : tl('not deducted', 'ไม่หักยอด')}</span>` : ''}</span>${meta.length ? `<em class="n2">${esc(meta.join(' · '))}</em>` : ''}</span>${e.pre || e.off ? money(e).replace('class="num ', 'class="num prev ') : money(e)}</button>
     ${openId === e.id ? detailHTML(e) : ''}</div>`;
 }
 // the payment that finished paying this statement (payments settle the oldest statement first)
@@ -1219,15 +1221,27 @@ $('save').onclick = () => {
 let HF = 'all', HV = 'compact'; try { HV = localStorage.getItem('hv') || 'compact'; } catch (e) {}
 const openMonths = new Set(); // cycle starts shown open in the By cycle view
 function renderHist() {
-  seg2($('hv'), [['detail', tl('Detailed', 'ละเอียด')], ['compact', tl('Compact', 'กระชับ')], ['month', tl('By cycle', 'รายรอบ')]], HV, k => { HV = k; try { localStorage.setItem('hv', k); } catch (e) {} renderHist(); });
+  seg2($('hv'), [['detail', tl('Detailed', 'ละเอียด')], ['compact', tl('Compact', 'กระชับ')], ['month', tl('By cycle', 'รายรอบ')]], HV, k => { HV = k; try { localStorage.setItem('hv', k); } catch (e) {} $('hfPanel').hidden = true; $('hfBtn').setAttribute('aria-expanded', 'false'); renderHist(); });
   // everyone who appears in the data: friends in splits and anyone money was owed to or by (e.g. Mom in old entries)
   const persons = [...new Set([...ST.entries.flatMap(e => (e.shares || []).map(s => s.p)), ...ST.entries.flatMap(e => [e.from, e.to]).filter(C.isPerson).map(a => a.slice(7))])];
-  const F2 = [['all', tl('All', 'ทั้งหมด')], ...(liveCards().length ? [['cards', tl('Cards', 'บัตร')]] : []), ...liveAccts().map(k => ['a:' + k, acct(k)]),
-    ['income', tl('Income', 'รายรับ')], ['transfer', tl('Moves', 'โอน')], ['waiting', tl('Waiting refund', 'รอคืน')], ...persons.map(p => ['p:' + p, person(p)]), ...(HF.startsWith('c:') ? [[HF, cn(HF.slice(2))]] : [])];
-  if (!F2.some(([k]) => k === HF)) HF = 'all';
-  $('hf').innerHTML = F2.map(([k, l]) => `<button class="chip" aria-pressed="${HF === k}" data-k="${esc(k)}">${esc(l)}</button>`).join('');
-  $('hf').querySelectorAll('button').forEach(b => b.onclick = () => { HF = b.dataset.k; renderHist(); });
-  $('hfNow').textContent = [(F2.find(([k]) => k === HF) || [])[1], { detail: tl('Detailed', 'ละเอียด'), compact: tl('Compact', 'กระชับ'), month: tl('By cycle', 'รายรอบ') }[HV]].filter(Boolean).join(' · ');
+  // the people row shows only who appeared in the last 90 days (or still owes); anyone else is one search away
+  const since = C.addDays(ST.today, -90), hid = ST.hiddenPeople || [];
+  const recent = persons.filter(p => !hid.includes(p) && ST.entries.some(e => e.date >= since && ((e.shares || []).some(s => s.p === p) || e.from === 'person:' + p || e.to === 'person:' + p)));
+  const G = {
+    hfType: [['all', tl('All', 'ทั้งหมด')], ['income', tl('Income', 'รายรับ')], ['transfer', tl('Moves', 'โอน')], ['waiting', tl('Waiting refund', 'รอคืน')], ...(liveCards().length || HF === 'cards' ? [['cards', tl('Cards', 'บัตร')]] : []), ...(HF.startsWith('c:') ? [[HF, cn(HF.slice(2))]] : [])],
+    hfAcct: [...new Set([...liveAccts(), ...(HF.startsWith('a:') ? [HF.slice(2)] : [])])].map(k => ['a:' + k, acct(k)]),
+    hfPpl: [...new Set([...recent, ...(HF.startsWith('p:') ? [HF.slice(2)] : [])])].map(p => ['p:' + p, person(p)]) };
+  const all = Object.values(G).flat();
+  if (!all.some(([k]) => k === HF)) HF = 'all';
+  const closeF = () => { $('hfPanel').hidden = true; $('hfBtn').setAttribute('aria-expanded', 'false'); };
+  for (const id in G) { $(id).innerHTML = G[id].map(([k, l]) => `<button class="chip" aria-pressed="${HF === k}" data-k="${esc(k)}">${esc(l)}</button>`).join('');
+    $(id).querySelectorAll('button').forEach(b => b.onclick = () => { HF = b.dataset.k; closeF(); renderHist(); }); }
+  $('hfPplW').hidden = !G.hfPpl.length;
+  $('hfBtn').onclick = () => { const open = $('hfPanel').hidden; $('hfPanel').hidden = !open; $('hfBtn').setAttribute('aria-expanded', String(open)); };
+  const on = HF !== 'all', onL = (all.find(([k]) => k === HF) || [])[1];
+  $('hfDot').hidden = !on;
+  $('hfPill').innerHTML = on ? `<button class="chip" aria-pressed="true" id="hfClear" aria-label="${esc(tl('Clear filter', 'ล้างตัวกรอง'))}">${esc(onL)} ✕</button>` : '';
+  if (on) $('hfClear').onclick = () => { HF = 'all'; renderHist(); };
   const q = $('hq').value.trim().toLowerCase();
   const rows = sorted().filter(e => {
     const sh = (e.shares || []).map(s => s.p);
@@ -1246,7 +1260,8 @@ function renderHist() {
   if (!openMonths.size) openMonths.add(cyc(ST.today).start);
   const keys = Object.keys(byM).sort().reverse(), cycName = k => `${dl(k)} – ${dly(cyc(k).end)}`;
   $('mjump').innerHTML = keys.map(k => `<button data-k="${k}">${dl(k)}</button>`).join('');
-  $('mjump').querySelectorAll('button').forEach(b => b.onclick = () => { openMonths.add(b.dataset.k); if (HV === 'month') renderHist(); $('m-' + b.dataset.k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('mjumpW').hidden = keys.length < 2;
+  $('mjump').querySelectorAll('button').forEach(b => b.onclick = () => { closeF(); openMonths.add(b.dataset.k); if (HV === 'month') renderHist(); $('m-' + b.dataset.k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   const spentOf = list => list.filter(e => e.type === 'expense' && !C.isPot(e.from)).reduce((s, e) => s + C.myShare(e), 0);
   if (!rows.length) { $('hlist').innerHTML = `<p class="empty">${ST.entries.length ? tl('No entries match this filter.', 'ไม่มีรายการที่ตรงกับตัวกรองนี้') : tl('No entries yet. Tap + to record your first one.', 'ยังไม่มีรายการ · กด + เพื่อจดรายการแรก')}</p>`; return; }
   if (HV === 'detail') {
@@ -1254,7 +1269,7 @@ function renderHist() {
     $('hlist').innerHTML = Object.keys(byD).map(d => `<div id="m-${cyc(d).start}" style="scroll-margin-top:56px"><div class="day-h"><span>${dow(d)} ${dly(d)}</span><span class="num">${spentOf(byD[d]) ? '−' + fm(spentOf(byD[d])) : tl('no spending', 'ไม่มีรายจ่าย')}</span></div><div class="ledger detail">${byD[d].map(rowHTML).join('')}</div></div>`).join('');
   } else {
     $('hlist').innerHTML = keys.map(k => { const list = byM[k], open = HV === 'compact' || openMonths.has(k);
-      return `<div class="ledger" style="padding:0 14px"><button class="mon" id="m-${k}" data-m="${k}" aria-expanded="${open}" style="scroll-margin-top:56px"><span><b>${tl('Cycle', 'รอบ')} ${cycName(k)}</b><small>${list.length} ${tl('entries', 'รายการ')}</small></span><span><span class="num">${spentOf(list) ? tl('spent ', 'จ่าย ') + fm(spentOf(list)) : tl('no spending', 'ไม่มีรายจ่าย')}</span>${HV === 'month' ? '<span class="chev">›</span>' : ''}</span></button>${open ? list.map(rowHTML).join('') : ''}</div>`; }).join('');
+      return `<div class="ledger" style="padding:0 14px"><button class="mon" id="m-${k}" data-m="${k}" aria-expanded="${open}" style="scroll-margin-top:56px"><span class="mt"><b>${tl('Cycle', 'รอบ')} ${dl(k)} – ${dl(cyc(k).end)}</b><small>${cyc(k).end.slice(0, 4)} · ${list.length} ${tl('entries', 'รายการ')}</small></span><span class="ms"><span class="num">${spentOf(list) ? tl('spent ', 'จ่าย ') + fm(spentOf(list)) : tl('no spending', 'ไม่มีรายจ่าย')}</span>${HV === 'month' ? '<span class="chev">›</span>' : ''}</span></button>${open ? list.map(rowHTML).join('') : ''}</div>`; }).join('');
     $('hlist').querySelectorAll('.mon').forEach(b => b.onclick = () => { if (HV !== 'month') return; const k = b.dataset.m; openMonths.has(k) ? openMonths.delete(k) : openMonths.add(k); renderHist(); });
   }
   bindRows($('hlist'));
@@ -1274,38 +1289,42 @@ function cyclesWithData() {
 }
 function renderSum() {
   $('sumMode').hidden = true; markHs('sum');
-  const cycles = cyclesWithData(), budget = ST.cats.filter(c => !c.arch).reduce((s, c) => s + c.b, 0);
-  const vals = cycles.map(s => C.spending(ST, s, cyc(s).end).mine), max = Math.max(budget, ...vals, 1);
+  // one money language with Home: category spending (your share, bills and pocket payments left out) against each cycle's own plan
+  const cycles = cyclesWithData(), sumO = o => Object.values(o).reduce((x, y) => x + y, 0);
+  const catOf = (f, t) => C.catSpend(ST, f, t), billsOf = (f, t) => ST.entries.reduce((x, e) => x + (e.type === 'expense' && e.bill && !C.isPot(e.from) && e.date >= f && e.date <= t ? C.myShare(e) : 0), 0);
+  const vals = cycles.map(s => sumO(catOf(s, cyc(s).end))), buds = cycles.map(s => C.periodBudget(ST, [s]).total), max = Math.max(...buds, ...vals, 1);
   $('chart').style.gridTemplateColumns = `repeat(${Math.max(cycles.length, 6)},1fr)`;
   $('chart').closest('.ledger').hidden = cycles.length < 2;
   $('chart').innerHTML = cycles.map((s, i) => { const end = cyc(s).end;
-    return `<button aria-pressed="${sumMode === 'm' && s === sumCycle}" data-s="${s}" aria-label="${dl(end)} ${fm0(vals[i])}"><span class="cv num">${fm0(vals[i])}</span><i style="height:${Math.max(4, vals[i] / max * 110)}px;${budget && vals[i] > budget ? 'background:var(--debit)' : ''}"></i>${MN()[+end.slice(5, 7) - 1]}</button>`; }).join('');
+    return `<button aria-pressed="${sumMode === 'm' && s === sumCycle}" data-s="${s}" aria-label="${dl(end)} ${fm0(vals[i])}"><span class="cv num">${fm0(vals[i])}</span><i style="height:${Math.max(4, vals[i] / max * 110)}px;${buds[i] && vals[i] > buds[i] ? 'background:var(--debit)' : ''}"></i>${MN()[+end.slice(5, 7) - 1]}</button>`; }).join('');
   $('chart').querySelectorAll('button').forEach(b => b.onclick = () => { sumCycle = b.dataset.s; sumMode = 'm'; renderSum(); });
-  $('budgetLine').textContent = budget ? tl(`Budget ฿${fm0(budget)} per cycle`, `งบ ฿${fm0(budget)} ต่อรอบ`) : tl('No budget set yet. Set one per category in Settings → Categories.', 'ยังไม่ได้ตั้งงบ ตั้งได้ที่ ตั้งค่า → หมวด');
-  let from, to, nCycles;
-  if (sumMode === 'm') { from = sumCycle; to = cyc(sumCycle).end; nCycles = 1; $('sumSub').textContent = `${dl(from)} – ${dly(to)}`; }
-  else { from = cycles[0]; to = ST.today; nCycles = cycles.length; $('sumSub').textContent = tl(`${nCycles} cycles · ${dly(from)} – ${dly(to)}`, `${nCycles} รอบ · ${dly(from)} – ${dly(to)}`); }
-  const sp = C.spending(ST, from, to); let bud = budget * nCycles;
-  if (sumMode === 'm') { const cs = C.cycleStatus(ST, to < ST.today ? to : ST.today); // same numbers as Home's category list (bills counted separately)
-    bud = cs.cats.reduce((x, c) => x + c.budget, 0); sp.mine = cs.cats.reduce((x, c) => x + c.spent, 0); }
-  $('stats').innerHTML = `<div><span>${tl('Spent', 'ใช้ไป')}</span><b class="num">${fm0(sp.mine)}</b></div><div><span>${tl('Budget', 'งบ')}</span><b class="num" style="${bud ? '' : 'font-size:13px;font-weight:500;color:var(--ink-3)'}">${bud ? fm0(bud) : tl('not set', 'ยังไม่ตั้ง')}</b></div>` +
-    (sumMode === 'm' ? `<div><span>${tl('Left', 'เหลือ')}</span><b class="num ${!bud ? '' : bud - sp.mine < 0 ? 'neg' : 'pos'}">${bud ? fm0(bud - sp.mine) : '—'}</b></div>` : `<div><span>${tl('Income', 'รายรับ')}</span><b class="num">${fm0(sp.income)}</b></div>`);
+  let from, to, starts;
+  if (sumMode === 'm') { from = sumCycle; to = cyc(sumCycle).end; starts = [sumCycle]; $('sumSub').textContent = `${dl(from)} – ${dly(to)}`; }
+  else { from = cycles[0]; to = ST.today; starts = cycles; $('sumSub').textContent = tl(`${cycles.length} cycles · ${dly(from)} – ${dly(to)}`, `${cycles.length} รอบ · ${dly(from)} – ${dly(to)}`); }
+  const sp = C.spending(ST, from, to), PB = C.periodBudget(ST, starts), mine = catOf(from, to), spent = sumO(mine), bud = PB.total, billsPaid = billsOf(from, to);
+  $('budgetLine').textContent = !bud ? tl('No budget set yet. Set one per category in Settings → Categories.', 'ยังไม่ได้ตั้งงบ ตั้งได้ที่ ตั้งค่า → หมวด')
+    : sumMode === 'm' ? tl(`Category budget for this cycle ฿${fm0(bud)} · bills counted on their own`, `งบหมวดของรอบ ฿${fm0(bud)} · ไม่รวมบิลประจำ`)
+    : tl(`Category budget about ฿${fm0(bud / starts.length)} per cycle · bills counted on their own`, `งบหมวดเฉลี่ยรอบละ ฿${fm0(bud / starts.length)} · ไม่รวมบิลประจำ`);
+  $('stats').innerHTML = `<div><span>${tl('Spent', 'ใช้ในหมวด')}</span><b class="num">${fm0(spent)}</b></div><div><span>${tl('Budget', 'งบ')}</span><b class="num" style="${bud ? '' : 'font-size:13px;font-weight:500;color:var(--ink-3)'}">${bud ? fm0(bud) : tl('not set', 'ยังไม่ตั้ง')}</b></div>` +
+    (sumMode === 'm' ? `<div><span>${tl('Left', 'เหลือ')}</span><b class="num ${!bud ? '' : bud - spent < 0 ? 'neg' : 'pos'}">${bud ? fm0(bud - spent) : '—'}</b></div>` : `<div><span>${tl('Income', 'รายรับ')}</span><b class="num">${fm0(sp.income)}</b></div>`);
   { const drew = sumMode === 'm' ? C.cycleStatus(ST, to < ST.today ? to : ST.today).drewCashflow : 0;
-    $('sumDraw').hidden = !(drew > 0); $('sumDraw').textContent = drew > 0 ? tl(`Drew ฿${fm(drew)} from Cash flow this cycle`, `รอบนี้ดึง Cash flow ฿${fm(drew)}`) : ''; }
-  // the cycle before, over the same number of days (a running cycle is compared with the same stretch of the last one)
-  { const prevEnd = sumMode === 'm' ? C.addDays(from, -1) : null, ok = prevEnd && ST.entries.some(e => e.date <= prevEnd);
+    const bits = [billsPaid > 0 ? tl(`Bills paid ฿${fm(billsPaid)} (not in the budget above)`, `จ่ายบิลประจำไป ฿${fm(billsPaid)} (นับแยก ไม่อยู่ในงบข้างบน)`) : '', drew > 0 ? tl(`Drew ฿${fm(drew)} from Cash flow this cycle`, `รอบนี้ดึง Cash flow ฿${fm(drew)}`) : ''].filter(Boolean);
+    $('sumDraw').hidden = !bits.length; $('sumDraw').textContent = bits.join(' · '); }
+  // the cycle before, over the same number of days; hidden when the app holds nothing for that stretch (records started later)
+  { const prevEnd = sumMode === 'm' ? C.addDays(from, -1) : null, pc = prevEnd && cyc(prevEnd), last = to < ST.today ? to : ST.today, n = prevEnd ? C.daysBetween(from, last) : 0;
+    const pTo = pc && (C.addDays(pc.start, n) < pc.end ? C.addDays(pc.start, n) : pc.end), full = last >= to;
+    const first = ST.entries.reduce((m, e) => !m || e.date < m ? e.date : m, ''), partial = pc && first > pc.start;
+    const ok = pc && ST.entries.some(e => e.type === 'expense' && e.date >= pc.start && e.date <= pTo);
     $('cmpSec').hidden = !ok;
-    if (ok) { const pc = cyc(prevEnd), last = to < ST.today ? to : ST.today, n = C.daysBetween(from, last);
-      const pTo = C.addDays(pc.start, n) < pc.end ? C.addDays(pc.start, n) : pc.end, full = last >= to;
-      const now = sp.byCat, was = C.spending(ST, pc.start, pTo).byCat;
+    if (ok) { const now = mine, was = catOf(pc.start, pTo);
       const ids = [...new Set([...Object.keys(now), ...Object.keys(was)])].map(id => ({ id, a: now[id] || 0, b: was[id] || 0 })).filter(x => x.a || x.b).sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b));
-      $('cmpSub').textContent = full ? tl(`whole cycle ${dl(pc.start)} – ${dl(pc.end)}`, `ทั้งรอบ ${dl(pc.start)} – ${dl(pc.end)}`) : tl(`first ${n + 1} days of each`, `${n + 1} วันแรกเท่ากัน`);
+      $('cmpSub').textContent = (full ? tl(`whole cycle ${dl(pc.start)} – ${dl(pc.end)}`, `ทั้งรอบ ${dl(pc.start)} – ${dl(pc.end)}`) : tl(`first ${n + 1} days of each`, `${n + 1} วันแรกเท่ากัน`)) + (partial ? tl(` · records start ${dl(first)}`, ` · เริ่มจด ${dl(first)}`) : '');
       $('cmpList').innerHTML = ids.length ? ids.map(x => { const d = x.a - x.b;
         return `<button type="button" class="cmprow" data-cmp="${esc(x.id)}"><span>${esc(cn(x.id))}</span><span class="num">${fm0(x.a)} <small>${tl('before', 'รอบก่อน')} ${fm0(x.b)}</small></span><b class="num ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '▲ ' : d < 0 ? '▼ ' : ''}${d ? fm0(Math.abs(d)) : tl('same', 'เท่าเดิม')}</b></button>`; }).join('')
         : `<p class="empty">${tl('No spending in either cycle yet.', 'ยังไม่มีรายจ่ายทั้งสองรอบ')}</p>`;
       $('cmpList').querySelectorAll('[data-cmp]').forEach(b => b.onclick = () => { HF = 'c:' + b.dataset.cmp; HV = 'month'; openMonths.add(from); openMonths.add(pc.start); go('hist'); }); } }
-  const cats = ST.cats.filter(c => sp.byCat[c.id] || (!c.arch && c.b));
-  $('catList').innerHTML = cats.map(c => { const v = sp.byCat[c.id] || 0, b = c.b * nCycles, over = b > 0 && v > b;
+  const cats = ST.cats.filter(c => mine[c.id] || PB.byCat[c.id]);
+  $('catList').innerHTML = cats.map(c => { const v = mine[c.id] || 0, b = PB.byCat[c.id] || 0, over = b > 0 && v > b;
     return `<div class="cat ${over ? 'over' : ''}"><span>${esc(L === 'th' ? c.th : c.en)}${c.arch ? ` <span class="pill">${tl('archived', 'เก็บแล้ว')}</span>` : ''}</span><span class="amt num">${fm0(v)} <span class="of">/ ${b ? fm0(b) : '—'}</span></span><span class="track"><i style="width:${b ? Math.min(100, v / b * 100) : (v ? 100 : 0)}%"></i></span></div>`; }).join('') || `<p class="empty">${tl('No spending in this period yet. Tap + to record your first one.', 'ยังไม่มีรายจ่ายในช่วงนี้ · กด + เพื่อจดรายการแรก')}</p>`;
   const places = Object.entries(sp.byPlace).sort((a, b) => b[1].amount - a[1].amount), pmax = places[0] ? places[0][1].amount : 1;
   $('placeList2').innerHTML = places.map(([n, x]) => `<div class="cat"><span>${esc(n)}</span><span class="amt num">${fm0(x.amount)} <span class="of">· ${x.count}×</span></span><span class="track"><i style="width:${x.amount / pmax * 100}%"></i></span></div>`).join('') || `<p class="empty">${tl('No places yet. Add the shop under More details when you record a spend.', 'ยังไม่มีร้าน · ใส่ชื่อร้านได้ตอนจด ใน "รายละเอียดเพิ่มเติม"')}</p>`;
