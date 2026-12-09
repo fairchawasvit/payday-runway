@@ -179,7 +179,12 @@ function loanHTML(i, open, linkAttr, totalInput, beforeInput) {
 }
 const cardFrom = k => (cardCfg(k) || {}).from || ST.spendTo;
 // friends: names typed before plus anyone who appears in the data (never Mom: she is not split with)
-const friendList = () => [...new Set([...ST.people, ...ST.entries.flatMap(e => (e.shares || []).map(s => s.p))])].filter(p => !(ST.hiddenPeople || []).includes(p));
+const friendList = () => [...new Set([...ST.people, ...ST.entries.flatMap(e => (e.shares || []).map(s => s.p))])].filter(p => !(ST.hiddenPeople || []).includes(p) && !isRefund(p));
+// a 'refund pending' is kept like a friend who owes you (so it never counts as your spending), but it is shown and paid back as money coming back to an account
+const isRefund = p => !!(ST.refunds || {})[p];
+function refundTarget(p) { const e = sorted().find(x => x.type === 'expense' && (x.shares || []).some(s => s.p === p)); return (ST.refunds || {})[p] || (e && e.from) || ST.spendTo; }
+// where 'it came back' goes: the card it was charged to while the card still owes that much, else the spending account
+function refundPrefill(p, v) { const t = refundTarget(p), to = C.isCard(t) && cardOwed(t) < v ? ST.spendTo : t; return { ...blankForm(), type: 'income', incCat: '__repay', repay: p, amount: (v / 100).toFixed(2), to }; }
 // rename someone everywhere: friend list, splits and money owed to/by them
 function renamePerson(a, b) {
   b = b.trim(); if (!b || a === b) return;
@@ -359,10 +364,11 @@ function home() {
     t: tl(`${acct(k)} is −฿${fm(-b[k])}: the app no longer matches your bank`, `${acct(k)} ติดลบ −฿${fm(-b[k])} · ตัวเลขในแอปไม่ตรงกับธนาคาร`),
     sub: tl('A starting balance is off, or an income/transfer is missing', 'ยอดตอนเริ่มใช้ไม่ตรง หรือลืมจดเงินเข้า/การโอน'), btn: tl('Fix', 'แก้ยอด'),
     fn: () => { go('set'); openFold('Starting balances'); } }));
-  const owe = Object.entries(r.people).filter(([, v]) => v > 0);
+  Object.entries(r.people).filter(([k, v]) => v > 0 && isRefund(k)).forEach(([k, v]) => T.push({ id: 'ppl', cls: 'green', ico: 'i-in', t: tl(`Waiting for a refund ฿${fm(v)} into ${acct(refundTarget(k))}`, `รอคืน ฿${fm(v)} เข้า ${acct(refundTarget(k))}`), sub: person(k), btn: tl('Came back', 'คืนแล้ว'), fn: () => { F = refundPrefill(k, v); go('add'); } }));
+  const owe = Object.entries(r.people).filter(([k, v]) => v > 0 && !isRefund(k));
   if (owe.length > 1) T.push({ id: 'ppl', cls: 'green', ico: 'i-user', t: tl(`${owe.length} friends owe you ฿${fm(owe.reduce((t, [, v]) => t + v, 0))}`, `เพื่อนค้างคืน ${owe.length} คน รวม ฿${fm(owe.reduce((t, [, v]) => t + v, 0))}`),
     sub: owe.map(([k, v]) => `${person(k)} ${fm0(v)}`).join(' · '), btn: tl('View', 'ดู'), fn: () => { go('wallet'); setTimeout(() => $('pplSec').scrollIntoView({ block: 'start' }), 50); } });
-  Object.entries(r.people).filter(([, v]) => v < 0 || (v > 0 && owe.length === 1)).sort((a, z) => z[1] - a[1]).forEach(([k, v]) => T.push({ id: 'ppl', cls: v > 0 ? 'green' : '', ico: 'i-user',
+  Object.entries(r.people).filter(([k, v]) => !isRefund(k) && (v < 0 || (v > 0 && owe.length === 1))).sort((a, z) => z[1] - a[1]).forEach(([k, v]) => T.push({ id: 'ppl', cls: v > 0 ? 'green' : '', ico: 'i-user',
     t: v > 0 ? tl(`${person(k)} owes you ฿${fm(v)}`, `${person(k)} ค้างคืน ฿${fm(v)}`) : tl(`You owe ${person(k)} ฿${fm(-v)}`, `คุณค้าง${person(k)} ฿${fm(-v)}`),
     sub: v > 0 ? tl('Tap Got it, then change the amount if they paid part', 'กด ได้รับ แล้วแก้ยอดได้ถ้าคืนไม่ครบ') : tl('Tap Paid, then change the amount if you paid part', 'กด จ่ายแล้ว แล้วแก้ยอดได้ถ้าจ่ายไม่ครบ'), btn: v > 0 ? tl('Got it', 'ได้คืน') : tl('Paid', 'จ่ายแล้ว'),
     fn: () => { const amount = (Math.abs(v) / 100).toFixed(2); F = v > 0 ? { ...blankForm(), type: 'income', incCat: '__repay', repay: k, amount } : { ...blankForm(), type: 'transfer', tFrom: ST.spendTo, tTo: 'person:' + k, amount }; go('add'); } }));
@@ -596,13 +602,15 @@ function wallet() {
     const [h0, f0] = potRef(p, have), x = C.potPlan(p, h0, f0), late = x.status === 'late';
     return `<div class="pk"><span>${esc(pn(p))}</span><span class="num">${fm(have)}</span>${p.goal ? `<div class="meta"><div class="bar"><i style="width:${Math.max(0, Math.min(100, have / p.goal * 100))}%"></i></div><span class="num">${fm0(p.goal)}</span></div>` : ''}${p.id === 'cashflow' ? '' : `<div class="meta" style="${late ? 'color:var(--debit)' : ''}">${esc(potLine(p, h0, f0))}</div>`}</div>`; }).join('');
   // people
-  const ppl = Object.entries(r.people).filter(([, v]) => v !== 0).sort((a, z) => z[1] - a[1]);
+  const ppl = Object.entries(r.people).filter(([k, v]) => v !== 0 && !isRefund(k)).sort((a, z) => z[1] - a[1]), rfs = Object.entries(r.people).filter(([k, v]) => v > 0 && isRefund(k));
+  $('rfSec').hidden = !rfs.length; $('rfSum').textContent = rfs.length ? '+฿' + fm(rfs.reduce((t, [, v]) => t + v, 0)) : '';
+  $('rfList').innerHTML = rfs.map(([k, v]) => `<div class="prow"><div class="pl"><b>${esc(person(k))}</b><small>${tl('waiting', 'รอคืน')} <span class="num">฿${fm(v)}</span> ${tl('into', 'เข้า')} ${esc(acct(refundTarget(k)))}</small></div><button class="act" data-rf="${esc(k)}">${tl('Came back', 'คืนแล้ว')}</button></div>`).join('');
+  $('rfList').querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { F = refundPrefill(b.dataset.rf, r.people[b.dataset.rf]); go('add'); });
   $('pplSec').hidden = !ppl.length;
-  $('pplSum').textContent = r.owedToMe ? `+฿${fm(r.owedToMe)}` : '';
+  { const t = ppl.reduce((s, [, v]) => s + (v > 0 ? v : 0), 0); $('pplSum').textContent = t ? `+฿${fm(t)}` : ''; }
   $('ppl').innerHTML = ppl.map(([k, v]) => `<div class="prow"><div class="pl"><b>${esc(person(k))}</b><small>${v > 0 ? tl('owes you', 'ค้างคุณ') : tl('you owe', 'คุณค้าง')} <span class="num">฿${fm(Math.abs(v))}</span></small></div>
-    ${v > 0 ? `<button class="act" data-settle="${esc(k)}" aria-expanded="${SETTLE === k}">${tl('Settle', 'หักกลบ')}</button>` : ''}<button class="act" data-p="${esc(k)}" data-dir="${v > 0 ? 'in' : 'out'}">${v > 0 ? tl('Received', 'ได้รับ') : tl('Paid', 'จ่ายแล้ว')}</button></div>${SETTLE === k && v > 0 ? settleHTML(k, v) : ''}`).join('');
-  $('ppl').querySelectorAll('[data-settle]').forEach(b => b.onclick = () => { SETTLE = SETTLE === b.dataset.settle ? null : b.dataset.settle; ST_SET = { cat: null, treat: false, tcat: null }; wallet(); });
-  if (SETTLE && $('stlBox')) bindSettle(SETTLE, r.people[SETTLE] || 0);
+    ${v > 0 ? `<button class="act" data-settle="${esc(k)}">${tl('Settle up', 'ปิดยอด')}</button>` : ''}<button class="act" data-p="${esc(k)}" data-dir="${v > 0 ? 'in' : 'out'}">${v > 0 ? tl('Received', 'ได้รับเงิน') : tl('Paid', 'จ่ายแล้ว')}</button></div>`).join('');
+  $('ppl').querySelectorAll('[data-settle]').forEach(b => b.onclick = () => openSettle(b.dataset.settle));
   $('ppl').querySelectorAll('[data-p]').forEach(btn => btn.onclick = () => {
     const k = btn.dataset.p, v = Math.abs(r.people[k] || 0), amount = (v / 100).toFixed(2);
     F = btn.dataset.dir === 'in' ? { ...blankForm(), type: 'income', incCat: '__repay', repay: k, amount } : { ...blankForm(), type: 'transfer', tFrom: ST.spendTo, tTo: 'person:' + k, amount };
@@ -612,58 +620,82 @@ function wallet() {
   // check against the bank app
 }
 
-// ---- settle with a friend: what they paid for you (a spend of yours they covered) and what you let go (a treat).
-// Both are expenses paid by the friend (from person:X): their debt goes down, your category spending goes up, no account moves.
-let SETTLE = null, ST_SET = { cat: null, treat: false, tcat: null };
+// ---- settle with a friend (ปิดยอด): what they paid for you, and what is left (your treat, or they still owe).
+// Both are expenses paid by the friend (from person:X, settle flag): their debt goes down, your category spending goes up, no account moves.
+// Cash they hand back is not here: that is the + form's "friend paid back" (one way to record money coming in).
+let SETTLE = null, ST_SET = {};
 const liveCats = () => ST.cats.filter(c => !c.arch);
 function lastCatWith(k) { const live = liveCats().map(c => c.id), e = sorted().find(x => x.type === 'expense' && live.includes(x.cat) && (x.shares || []).some(s => s.p === k)); return e ? e.cat : live[0]; }
-function settleHTML(k, owed) {
-  const chips = (sel, attr) => liveCats().map(c => `<button type="button" class="chip" ${attr}="${esc(c.id)}" aria-pressed="${sel === c.id}">${esc(cn(c.id))}</button>`).join('');
-  if (!ST_SET.tcat) ST_SET.tcat = lastCatWith(k);
-  return `<div class="stl" id="stlBox">
-    <p class="stl-h">${esc(tl(`${person(k)} paid for something of yours`, `${person(k)} ออกเงินแทนคุณ`))} <small>${tl('if any', 'ถ้ามี')}</small></p>
-    <div class="stl-r"><input class="field" id="stlNote" type="text" placeholder="${esc(tl('What for', 'ค่าอะไร เช่น มัดจำทริป'))}" aria-label="${esc(tl('What for', 'ค่าอะไร'))}"><input class="field num" id="stlAmt" type="text" inputmode="decimal" placeholder="0" aria-label="${esc(tl('Amount', 'จำนวน'))}"></div>
-    <div class="chips frow" id="stlCats">${chips(ST_SET.cat, 'data-sc')}</div>
-    <div class="stl-left"><span>${tl('Left', 'เหลือ')} <b class="num" id="stlLeft">฿${fm(owed)}</b></span></div>
-    <div id="stlTreatW"><div class="seg seg2" role="group" aria-label="${esc(tl('The rest', 'ที่เหลือ'))}"><button type="button" data-tr="1" aria-pressed="${ST_SET.treat}">${tl('My treat', 'ฉันเลี้ยง')}</button><button type="button" data-tr="0" aria-pressed="${!ST_SET.treat}">${tl('Still owes', 'ยังค้างอยู่')}</button></div>
-      <div id="stlTcatW"${ST_SET.treat ? '' : ' hidden'}><p class="stl-s">${tl('Count the treat in', 'นับที่เลี้ยงเข้าหมวด')}</p><div class="chips frow" id="stlTcats">${chips(ST_SET.tcat, 'data-tc')}</div></div></div>
-    <p class="stl-sum" id="stlSum"></p>
-    <button type="button" class="btn" id="stlSave">${tl('Save', 'บันทึก')}</button></div>`;
+function openSettle(k) {
+  SETTLE = k; ST_SET = { cat: null, catOpen: true, treat: null, tcat: lastCatWith(k), tOpen: false };
+  const owed = Math.max(0, C.balances(ST)['person:' + k] || 0), nm = person(k);
+  $('stlBox').innerHTML = `<div class="stl-top"><h3>${esc(tl(`${nm} owes you`, `${nm} ค้างคุณ`))} <span class="num">฿${fm(owed)}</span></h3><button type="button" class="stl-x" id="stlClose" aria-label="${esc(tl('Close', 'ปิด'))}">✕</button></div>
+    <p class="stl-q">${esc(tl(`What did ${nm} pay for you?`, `${nm}จ่ายอะไรแทนคุณ?`))}</p>
+    <div class="stl-r"><input class="field" id="stlNote" type="text" placeholder="${esc(tl('e.g. trip deposit', 'เช่น มัดจำทริป'))}" aria-label="${esc(tl('What for', 'ค่าอะไร'))}"><input class="field num" id="stlAmt" type="text" inputmode="decimal" placeholder="0" aria-label="${esc(tl('Amount', 'จำนวน'))}"></div>
+    <p class="stl-err" id="stlErr" hidden></p>
+    <div id="stlCatW"></div>
+    <div id="stlLeftW"></div>
+    <div class="stl-res" id="stlRes" hidden></div>
+    <button type="button" class="btn" id="stlSave"></button>`;
+  $('stlSheet').hidden = false;
+  $('stlClose').onclick = closeSettle;
+  $('stlAmt').oninput = $('stlNote').oninput = () => drawSettle(k, owed);
+  $('stlSave').onclick = () => saveSettle(k, owed);
+  drawSettle(k, owed);
 }
-function bindSettle(k, owed) {
-  const raw = () => $('stlAmt').value.replace(/,/g, '').trim(), bad = () => raw() !== '' && !(C.toSatang(raw()) >= 0);
-  const amt = () => { if (bad()) return 0; const v = C.toSatang(raw()); return v > 0 ? v : 0; };
-  const upd = () => {
-    const a = amt(), left = owed - a, over = left < 0;
-    $('stlLeft').textContent = over ? tl(`more than owed by ฿${fm(-left)}`, `เกินที่ค้าง ฿${fm(-left)}`) : '฿' + fm(left);
-    $('stlLeft').classList.toggle('neg', over);
-    $('stlTreatW').hidden = left <= 0;
-    const parts = [a ? `${ST_SET.cat ? cn(ST_SET.cat) : tl('pick a category', 'เลือกหมวด')} +฿${fm(a)}` : '', left > 0 && ST_SET.treat ? `${cn(ST_SET.tcat)} +฿${fm(left)} (${tl('treat', 'เลี้ยง')})` : ''].filter(Boolean);
-    const after = over ? 0 : (ST_SET.treat ? 0 : left);
-    $('stlSum').textContent = parts.length ? tl(`After saving: ${person(k)} owes ฿${fm(after)} · ${parts.join(' · ')} · accounts unchanged`, `หลังบันทึก: ${person(k)} ค้าง ฿${fm(after)} · ${parts.join(' · ')} · เงินในบัญชีไม่เปลี่ยน`) : '';
-  };
-  $('stlAmt').oninput = upd;
-  $('stlCats').querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { ST_SET.cat = b.dataset.sc; $('stlCats').querySelectorAll('[data-sc]').forEach(x => x.setAttribute('aria-pressed', x === b)); upd(); });
-  $('stlTcats').querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { ST_SET.tcat = b.dataset.tc; $('stlTcats').querySelectorAll('[data-tc]').forEach(x => x.setAttribute('aria-pressed', x === b)); upd(); });
-  $('stlBox').querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { ST_SET.treat = b.dataset.tr === '1'; $('stlBox').querySelectorAll('[data-tr]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('stlTcatW').hidden = !ST_SET.treat; upd(); });
-  $('stlSave').onclick = () => {
-    const a = amt(), left = owed - a, note = $('stlNote').value.trim(), list = [];
-    if (bad()) return toast(tl('Enter an amount like 300 or 300.50', 'ใส่จำนวนเงิน เช่น 300 หรือ 300.50'));
-    if (a > owed) return toast(tl(`${person(k)} only owes you ฿${fm(owed)}`, `${person(k)} ค้างคุณแค่ ฿${fm(owed)}`));
-    if (a && !ST_SET.cat) return toast(tl('Pick a category for what they paid', 'เลือกหมวดของเงินที่เขาออกแทน'));
-    if (a) list.push({ type: 'expense', date: ST.today, amount: a, from: 'person:' + k, cat: ST_SET.cat, settle: true, ...(note ? { note } : {}) });
-    if (left > 0 && ST_SET.treat) list.push({ type: 'expense', date: ST.today, amount: left, from: 'person:' + k, cat: ST_SET.tcat, settle: true, note: tl(`Treat ${person(k)}`, `เลี้ยง${person(k)}`) });
-    if (!list.length) return toast(tl('Enter what they paid, or choose My treat', 'ใส่เงินที่เขาออกแทน หรือเลือก "ฉันเลี้ยง"'));
-    for (const e of list) { const v = C.validate(ST, e); if (!v.ok) return toast(tr(v.errors[0].msg)); }
-    const ids = list.map(e => { const x = { ...e, id: ST.nextId++ }; ST.entries.push(x); return x.id; });
-    undoStack = () => { ST.entries = ST.entries.filter(x => !ids.includes(x.id)); };
-    SETTLE = null; persist();
-    const now = Math.max(0, C.balances(ST)['person:' + k] || 0);
-    toast(tl(`Saved · ${person(k)} now owes ฿${fm(now)}`, `บันทึกแล้ว · ${person(k)} ค้าง ฿${fm(now)}`), true);
-    wallet();
-  };
-  upd();
+function closeSettle() { SETTLE = null; $('stlSheet').hidden = true; }
+const catLine = (id, open, attr, toggle) => open
+  ? `<div class="chips frow">${liveCats().map(c => `<button type="button" class="chip" ${attr}="${esc(c.id)}" aria-pressed="${id === c.id}">${esc(cn(c.id))}</button>`).join('')}</div>`
+  : `<p class="stl-cat">${tl('Counts in', 'นับเข้า')} <b>${esc(cn(id))}</b> · <button type="button" class="linkbtn" ${toggle}>${tl('change', 'เปลี่ยน')}</button></p>`;
+function settleRead(owed) {
+  const raw = $('stlAmt').value.replace(/,/g, '').trim(), bad = raw !== '' && !(C.toSatang(raw) >= 0);
+  const a = bad ? 0 : Math.max(0, C.toSatang(raw || 0) || 0), left = owed - a, note = $('stlNote').value.trim();
+  return { raw, bad, a, left, note };
 }
+function drawSettle(k, owed) {
+  const nm = person(k), { bad, a, left, note } = settleRead(owed);
+  $('stlErr').hidden = !(bad || left < 0);
+  $('stlErr').textContent = bad ? tl('Enter an amount like 300 or 300.50', 'ใส่จำนวนเงิน เช่น 300 หรือ 300.50') : left < 0 ? tl(`More than ${nm} owes by ฿${fm(-left)}`, `เกินที่${nm}ค้าง ฿${fm(-left)}`) : '';
+  $('stlCatW').innerHTML = a > 0 ? catLine(ST_SET.cat, ST_SET.catOpen || !ST_SET.cat, 'data-sc', 'data-scx') : '';
+  $('stlLeftW').innerHTML = left > 0 ? `<p class="stl-q">${esc(tl(`฿${fm(left)} still left. What about it?`, `ยังเหลือ ฿${fm(left)} — จะทำยังไง?`))}</p>
+    <div class="seg seg2" role="group"><button type="button" data-tr="1" aria-pressed="${ST_SET.treat === true}">${tl('My treat', 'ฉันเลี้ยงเอง')}</button><button type="button" data-tr="0" aria-pressed="${ST_SET.treat === false}">${esc(tl(`${nm} pays later`, `ให้${nm}คืนทีหลัง`))}</button></div>
+    ${ST_SET.treat ? catLine(ST_SET.tcat, ST_SET.tOpen, 'data-tc', 'data-tcx') : ''}` : '';
+  // what saving does, said once in words and once on the button
+  const parts = [], spend = {};
+  if (a > 0 && ST_SET.cat) spend[ST_SET.cat] = (spend[ST_SET.cat] || 0) + a;
+  if (left > 0 && ST_SET.treat) spend[ST_SET.tcat] = (spend[ST_SET.tcat] || 0) + left;
+  for (const id in spend) parts.push(`${cn(id)} +฿${fm(spend[id])}`);
+  const after = left > 0 && ST_SET.treat ? 0 : Math.max(0, left);
+  const why = bad || left < 0 ? tl('Fix the amount first', 'แก้จำนวนก่อน')
+    : a > 0 && !note ? tl('Say what it was for', 'ใส่ว่าค่าอะไร')
+    : a > 0 && !ST_SET.cat ? tl('Pick a category', 'เลือกหมวด')
+    : left > 0 && ST_SET.treat == null ? tl('Choose what happens to the rest', 'เลือกว่าจะทำยังไงกับที่เหลือ')
+    : !parts.length ? tl('Enter what they paid, or treat the rest', 'ใส่ที่เขาจ่ายแทน หรือเลือกเลี้ยงที่เหลือ') : '';
+  $('stlRes').hidden = !!why || !parts.length;
+  $('stlRes').innerHTML = parts.length ? `<b>${esc(nm)} ${tl('owes', 'ค้าง')} ฿${fm(owed)} → ฿${fm(after)}</b><span>${esc(parts.join(' · '))}</span><span>${tl('Account balances do not change', 'เงินในบัญชีไม่เปลี่ยน')}</span>` : '';
+  $('stlSave').textContent = why || tl(`Save · ${nm} owes ฿${fm(after)}`, `บันทึก · ${nm}ค้าง ฿${fm(after)}`);
+  $('stlSave').classList.toggle('off', !!why); $('stlSave').setAttribute('aria-disabled', String(!!why));
+  const bindRow = (sel, key, openKey) => $('stlBox').querySelectorAll(sel).forEach(b => b.onclick = () => { ST_SET[key] = b.dataset[sel === '[data-sc]' ? 'sc' : 'tc']; ST_SET[openKey] = false; drawSettle(k, owed); });
+  bindRow('[data-sc]', 'cat', 'catOpen'); bindRow('[data-tc]', 'tcat', 'tOpen');
+  $('stlBox').querySelectorAll('[data-scx]').forEach(b => b.onclick = () => { ST_SET.catOpen = true; drawSettle(k, owed); });
+  $('stlBox').querySelectorAll('[data-tcx]').forEach(b => b.onclick = () => { ST_SET.tOpen = true; drawSettle(k, owed); });
+  $('stlBox').querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { ST_SET.treat = b.dataset.tr === '1'; drawSettle(k, owed); });
+}
+function saveSettle(k, owed) {
+  if ($('stlSave').classList.contains('off')) return toast($('stlSave').textContent);
+  const { a, left, note } = settleRead(owed), list = [];
+  if (a > 0) list.push({ type: 'expense', date: ST.today, amount: a, from: 'person:' + k, cat: ST_SET.cat, settle: true, note });
+  if (left > 0 && ST_SET.treat) list.push({ type: 'expense', date: ST.today, amount: left, from: 'person:' + k, cat: ST_SET.tcat, settle: true, note: tl(`Treat ${person(k)}`, `เลี้ยง${person(k)}`) });
+  const tmp = { ...ST, entries: [...ST.entries] };
+  for (const e of list) { const v = C.validate(tmp, e); if (!v.ok) return toast(tr(v.errors[0].msg)); tmp.entries.push({ ...e, id: -1 - tmp.entries.length }); }
+  const ids = list.map(e => { const x = { ...e, id: ST.nextId++ }; ST.entries.push(x); return x.id; });
+  undoStack = () => { ST.entries = ST.entries.filter(x => !ids.includes(x.id)); };
+  closeSettle(); persist();
+  const now = Math.max(0, C.balances(ST)['person:' + k] || 0);
+  toast(tl(`Saved · ${person(k)} owes ฿${fm(now)}`, `บันทึกแล้ว · ${person(k)}ค้าง ฿${fm(now)}`), true);
+  wallet();
+}
+$('stlSheet').onclick = ev => { if (ev.target === $('stlSheet')) closeSettle(); };
 
 // ---- account statement: where an account's balance came from, one cycle at a time
 let SA = null, SC = null, SOFF = false;
@@ -920,7 +952,7 @@ function renderAdd() {
     $('shares').querySelectorAll('[data-s]').forEach(i => i.onchange = ev => { F.custom[i.dataset.s] = ev.target.value; F.confirmed = false; renderAdd(); }); }
   }
   if (isI) {
-    seg($('incTo'), withCur(liveAccts(), F.to).map(a => [a, esc(acct(a))]), F.to, k => { F.to = k; });
+    seg($('incTo'), withCur([...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], F.to).map(a => [a, esc(acct(a))]), F.to, k => { F.to = k; });
     seg($('incCats'), ST.incCats.map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), F.incCat, k => { F.incCat = k; });
     $('hoursRow').hidden = F.incCat !== 'side' || !ST.helpRate;
     $('hoursLbl').textContent = tl(`Hours × ฿${fm0(ST.helpRate)}`, `ชั่วโมง × ฿${fm0(ST.helpRate)}`);
@@ -1202,7 +1234,7 @@ const moveOpts = all => { const list = ACCTS_MOVE().filter(a => all || !C.isCard
     if (g.length) out.push(['', h], ...mk, ...g.map(a => [a, acct(a)])); }
   return out; };
 $('qTo').onclick = () => sheet(tl('To', 'ไปที่'), [...(C.isInvest(ST, F.tFrom) ? [['', tl('Inside this account', 'ในบัญชีนี้')], [BUY, buyLabel()]] : []), ...moveOpts(true)], F.tTo, k => { F.tTo = k; closeSheet(); });
-$('qFrom').onclick = () => F.type === 'income' ? sheet(tl('Into', 'เข้าบัญชี'), withCur(liveAccts(), F.to).map(a => [a, acct(a)]), F.to, k => { F.to = k; closeSheet(); })
+$('qFrom').onclick = () => F.type === 'income' ? sheet(tl('Into', 'เข้าบัญชี'), withCur([...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], F.to).map(a => [a, acct(a)]), F.to, k => { F.to = k; closeSheet(); })
   : F.type === 'transfer' ? sheet(tl('From', 'จาก'), moveOpts(false), F.tFrom, k => { F.tFrom = k; if (F.tTo === BUY && !C.isInvest(ST, k)) F.tTo = ST.spendTo; closeSheet(); }) : sheet(tl('Paid with', 'จ่ายด้วย'), ACCTS_SPEND().map(k => [k, k === 'POT' ? tl('Pocket', 'กอง') : acct(k)]), F.from, k => {
   if (k === 'POT') return sheet(tl('Which pocket', 'กองไหน'), ST.pots.filter(p => !p.arch).map(p => ['pot:' + p.id, pn(p)]), 'pot:' + F.pot, x => { F.from = 'POT'; F.pot = x.slice(4); closeSheet(); });
   F.from = k; closeSheet();
@@ -1576,14 +1608,15 @@ function applyLook() {
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
 function renderSet() {
-  { const bal = C.balances(ST), list = [...new Set([...friendList(), ...Object.keys(bal).filter(k => C.isPerson(k) && bal[k]).map(k => k.slice(7))])];
+  { const bal = C.balances(ST), list = [...new Set([...friendList(), ...Object.keys(bal).filter(k => C.isPerson(k) && bal[k]).map(k => k.slice(7)), ...Object.keys(ST.refunds || {})])];
     $('pplEd').innerHTML = list.length ? list.map((p, i) => { const v = bal['person:' + p] || 0;
-      return `<div class="ed"><input class="name" id="pn${i}" value="${esc(p)}" aria-label="${esc(p)}"><span class="hint" style="font-size:13px">${v > 0 ? tl('owes you', 'ค้างคุณ') + ' ' + fm0(v) : v < 0 ? tl('you owe', 'คุณค้าง') + ' ' + fm0(-v) : tl('settled', 'ไม่มียอดค้าง')}</span>${v ? '' : `<button class="act" id="pd${i}">${tl('Remove', 'ลบ')}</button>`}</div>`; }).join('')
+      return `<div class="ed"><input class="name" id="pn${i}" value="${esc(p)}" aria-label="${esc(p)}"><button class="act" id="prf${i}" aria-pressed="${isRefund(p)}">${isRefund(p) ? tl('Refund ✓', 'เงินรอคืน ✓') : tl('Is a refund?', 'เป็นเงินรอคืน?')}</button><span class="hint" style="font-size:13px">${v > 0 ? tl('owes you', 'ค้างคุณ') + ' ' + fm0(v) : v < 0 ? tl('you owe', 'คุณค้าง') + ' ' + fm0(-v) : tl('settled', 'ไม่มียอดค้าง')}</span>${v ? '' : `<button class="act" id="pd${i}">${tl('Remove', 'ลบ')}</button>`}</div>`; }).join('')
       : `<p class="hint">${tl('Friends appear here once you split a bill with them.', 'ชื่อเพื่อนจะขึ้นที่นี่เมื่อหารรายการกับเขา')}</p>`;
     list.forEach((p, i) => { $('pn' + i).onchange = ev => { const n = ev.target.value.trim();
         if (!n) { ev.target.value = p; return; }
         if (n !== p && list.includes(n)) { ev.target.value = p; toast(tl(`${n} already exists`, `มีชื่อ ${n} อยู่แล้ว`)); return; }
         renamePerson(p, n); toast(tl(`Renamed to ${n}`, `เปลี่ยนชื่อเป็น ${n} แล้ว`)); renderSet(); };
+      $('prf' + i).onclick = () => { ST.refunds = { ...(ST.refunds || {}) }; if (isRefund(p)) { delete ST.refunds[p]; toast(tl(`${p} is a person again`, `${p} กลับเป็นคนแล้ว`)); } else { ST.refunds[p] = refundTarget(p); toast(tl(`${p} moved to Refunds pending`, `ย้าย ${p} ไปที่เงินรอคืนแล้ว`)); } persist(); renderSet(); };
       const d = $('pd' + i); if (d) d.onclick = () => { if (!d.dataset.armed) { d.dataset.armed = 1; d.textContent = tl('Tap again', 'แตะอีกครั้ง'); return; }
         ST.people = ST.people.filter(x => x !== p); ST.hiddenPeople = [...new Set([...(ST.hiddenPeople || []), p])]; persist(); toast(tl(`Removed ${p}. Past entries keep the name.`, `ลบ ${p} แล้ว รายการเก่ายังมีชื่อนี้อยู่`)); renderSet(); }; }); }
   // the running version = the cache this copy was loaded from (old caches are deleted when a new version takes over)

@@ -698,12 +698,15 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
 .crow .n1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 .crow .n2{font-style:normal;color:var(--ink-3);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wrow .k small{white-space:nowrap}
-.stl{display:flex;flex-direction:column;gap:10px;padding:4px 0 14px;border-bottom:1px solid var(--line)}
-.stl-h{font-size:14px;font-weight:600;margin:4px 0 0}.stl-h small{font-weight:400;color:var(--ink-3);font-size:13px}
+.stl-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.stl-top h3{font-size:17px}
+.stl-x{border:0;background:var(--raise);border-radius:50%;width:36px;height:36px;font-size:15px;color:var(--ink-2)}
+.stl-q{font-size:15px;font-weight:600;margin:6px 0 0}
 .stl-r{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:8px}.stl-r .field{width:100%}#stlNote{text-align:left}
-.stl-left{font-size:14px;color:var(--ink-2)}.stl-left b{color:var(--ink)}.stl-left b.neg{color:var(--debit)}
-.stl-s{font-size:13px;color:var(--ink-3);margin:8px 0 6px}.stl-sum{font-size:13px;color:var(--ink-2);margin:0}.stl-sum:empty{display:none}
-.stl .chips.frow{margin:0;padding:0}
+.stl-err{color:var(--debit);font-size:13px;margin:-4px 0 0}
+.stl-cat{font-size:14px;color:var(--ink-2);margin:0}.stl-cat b{color:var(--ink)}.linkbtn{border:0;background:none;padding:6px 2px;color:var(--ink);font-weight:600;text-decoration:underline;font-size:14px}
+#stlBox .chips.frow{margin:0;padding:0}
+.stl-res{display:flex;flex-direction:column;gap:2px;background:color-mix(in srgb,var(--marigold) 14%,var(--surface));border-radius:12px;padding:12px 14px;font-size:15px}.stl-res span{font-size:14px;color:var(--ink-2)}
+#stlSave.off{opacity:.55}
 .mon{align-items:center;gap:10px}.mon .mt{display:flex;flex-direction:column;min-width:0}.mon .mt small{margin-left:0}.mon .ms{white-space:nowrap;flex:none;display:flex;align-items:center}
 </style>
 
@@ -790,6 +793,7 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <div class="ledger" id="ppl"></div>
       <p class="hint" data-en="Money friends owe you is not counted as safe to spend until it arrives. Tap Received, then change the amount if they paid part of it." data-th="เงินที่เพื่อนค้างยังไม่นับเป็นเงินใช้ได้จนกว่าจะได้รับจริง · กด ได้รับ แล้วแก้ยอดได้ถ้าคืนไม่ครบ">Money friends owe you is not counted until it arrives.</p>
     </div>
+    <div class="sec" id="rfSec" hidden><h2><span class="h" data-en="Refunds pending" data-th="เงินรอคืน">Refunds pending</span><span class="num pos" id="rfSum"></span></h2><div class="ledger" id="rfList"></div></div>
     <p class="hint" data-en="Tap an account to see each entry and check it against your bank app." data-th="แตะบัญชีเพื่อดูรายการเข้าออก และเช็กยอดกับแอปธนาคาร">Tap an account to see each entry.</p>
   </section>
 
@@ -1003,6 +1007,7 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
 
 <div class="qsheet" id="helpSheet" hidden><div class="qsbox"><h3 id="hsT"></h3><div id="hsB" class="helpbody"></div><button type="button" class="btn ghost" id="hsMore" data-en="All topics" data-th="ดูทุกหัวข้อ">All topics</button><button type="button" class="btn" id="hsDone" data-en="Got it" data-th="เข้าใจแล้ว">Got it</button></div></div>
 <div class="tour" id="tour" hidden><div class="tourbox"><p class="tstep" id="tStep"></p><h3 id="tT"></h3><p id="tB"></p><div class="tdots" id="tDots"></div><div class="tbtns"><button type="button" class="btn ghost" id="tSkip" data-en="Skip" data-th="ข้าม">Skip</button><button type="button" class="btn" id="tNext"></button></div></div></div>
+<div class="qsheet" id="stlSheet" hidden><div class="qsbox" id="stlBox"></div></div>
 <nav class="bar" aria-label="Main"><div class="in">
   <button data-go="home" aria-current="page"><svg class="i"><use href="#i-home"/></svg><span data-en="Home" data-th="หน้าแรก">Home</span></button>
   <button data-go="wallet"><svg class="i"><use href="#i-wallet"/></svg><span data-en="Wallet" data-th="กระเป๋า">Wallet</span></button>
