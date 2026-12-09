@@ -600,7 +600,9 @@ function wallet() {
   $('pplSec').hidden = !ppl.length;
   $('pplSum').textContent = r.owedToMe ? `+฿${fm(r.owedToMe)}` : '';
   $('ppl').innerHTML = ppl.map(([k, v]) => `<div class="prow"><div class="pl"><b>${esc(person(k))}</b><small>${v > 0 ? tl('owes you', 'ค้างคุณ') : tl('you owe', 'คุณค้าง')} <span class="num">฿${fm(Math.abs(v))}</span></small></div>
-    <button class="act" data-p="${esc(k)}" data-dir="${v > 0 ? 'in' : 'out'}">${v > 0 ? tl('Received', 'ได้รับ') : tl('Paid', 'จ่ายแล้ว')}</button></div>`).join('');
+    ${v > 0 ? `<button class="act" data-settle="${esc(k)}" aria-expanded="${SETTLE === k}">${tl('Settle', 'หักกลบ')}</button>` : ''}<button class="act" data-p="${esc(k)}" data-dir="${v > 0 ? 'in' : 'out'}">${v > 0 ? tl('Received', 'ได้รับ') : tl('Paid', 'จ่ายแล้ว')}</button></div>${SETTLE === k && v > 0 ? settleHTML(k, v) : ''}`).join('');
+  $('ppl').querySelectorAll('[data-settle]').forEach(b => b.onclick = () => { SETTLE = SETTLE === b.dataset.settle ? null : b.dataset.settle; ST_SET = { cat: null, treat: false, tcat: null }; wallet(); });
+  if (SETTLE && $('stlBox')) bindSettle(SETTLE, r.people[SETTLE] || 0);
   $('ppl').querySelectorAll('[data-p]').forEach(btn => btn.onclick = () => {
     const k = btn.dataset.p, v = Math.abs(r.people[k] || 0), amount = (v / 100).toFixed(2);
     F = btn.dataset.dir === 'in' ? { ...blankForm(), type: 'income', incCat: '__repay', repay: k, amount } : { ...blankForm(), type: 'transfer', tFrom: ST.spendTo, tTo: 'person:' + k, amount };
@@ -608,6 +610,59 @@ function wallet() {
   });
 
   // check against the bank app
+}
+
+// ---- settle with a friend: what they paid for you (a spend of yours they covered) and what you let go (a treat).
+// Both are expenses paid by the friend (from person:X): their debt goes down, your category spending goes up, no account moves.
+let SETTLE = null, ST_SET = { cat: null, treat: false, tcat: null };
+const liveCats = () => ST.cats.filter(c => !c.arch);
+function lastCatWith(k) { const live = liveCats().map(c => c.id), e = sorted().find(x => x.type === 'expense' && live.includes(x.cat) && (x.shares || []).some(s => s.p === k)); return e ? e.cat : live[0]; }
+function settleHTML(k, owed) {
+  const chips = (sel, attr) => liveCats().map(c => `<button type="button" class="chip" ${attr}="${esc(c.id)}" aria-pressed="${sel === c.id}">${esc(cn(c.id))}</button>`).join('');
+  if (!ST_SET.tcat) ST_SET.tcat = lastCatWith(k);
+  return `<div class="stl" id="stlBox">
+    <p class="stl-h">${esc(tl(`${person(k)} paid for something of yours`, `${person(k)} ออกเงินแทนคุณ`))} <small>${tl('if any', 'ถ้ามี')}</small></p>
+    <div class="stl-r"><input class="field" id="stlNote" type="text" placeholder="${esc(tl('What for', 'ค่าอะไร เช่น มัดจำทริป'))}" aria-label="${esc(tl('What for', 'ค่าอะไร'))}"><input class="field num" id="stlAmt" type="text" inputmode="decimal" placeholder="0" aria-label="${esc(tl('Amount', 'จำนวน'))}"></div>
+    <div class="chips frow" id="stlCats">${chips(ST_SET.cat, 'data-sc')}</div>
+    <div class="stl-left"><span>${tl('Left', 'เหลือ')} <b class="num" id="stlLeft">฿${fm(owed)}</b></span></div>
+    <div id="stlTreatW"><div class="seg seg2" role="group" aria-label="${esc(tl('The rest', 'ที่เหลือ'))}"><button type="button" data-tr="1" aria-pressed="${ST_SET.treat}">${tl('My treat', 'ฉันเลี้ยง')}</button><button type="button" data-tr="0" aria-pressed="${!ST_SET.treat}">${tl('Still owes', 'ยังค้างอยู่')}</button></div>
+      <div id="stlTcatW"${ST_SET.treat ? '' : ' hidden'}><p class="stl-s">${tl('Count the treat in', 'นับที่เลี้ยงเข้าหมวด')}</p><div class="chips frow" id="stlTcats">${chips(ST_SET.tcat, 'data-tc')}</div></div></div>
+    <p class="stl-sum" id="stlSum"></p>
+    <button type="button" class="btn" id="stlSave">${tl('Save', 'บันทึก')}</button></div>`;
+}
+function bindSettle(k, owed) {
+  const raw = () => $('stlAmt').value.replace(/,/g, '').trim(), bad = () => raw() !== '' && !(C.toSatang(raw()) >= 0);
+  const amt = () => { if (bad()) return 0; const v = C.toSatang(raw()); return v > 0 ? v : 0; };
+  const upd = () => {
+    const a = amt(), left = owed - a, over = left < 0;
+    $('stlLeft').textContent = over ? tl(`more than owed by ฿${fm(-left)}`, `เกินที่ค้าง ฿${fm(-left)}`) : '฿' + fm(left);
+    $('stlLeft').classList.toggle('neg', over);
+    $('stlTreatW').hidden = left <= 0;
+    const parts = [a ? `${ST_SET.cat ? cn(ST_SET.cat) : tl('pick a category', 'เลือกหมวด')} +฿${fm(a)}` : '', left > 0 && ST_SET.treat ? `${cn(ST_SET.tcat)} +฿${fm(left)} (${tl('treat', 'เลี้ยง')})` : ''].filter(Boolean);
+    const after = over ? 0 : (ST_SET.treat ? 0 : left);
+    $('stlSum').textContent = parts.length ? tl(`After saving: ${person(k)} owes ฿${fm(after)} · ${parts.join(' · ')} · accounts unchanged`, `หลังบันทึก: ${person(k)} ค้าง ฿${fm(after)} · ${parts.join(' · ')} · เงินในบัญชีไม่เปลี่ยน`) : '';
+  };
+  $('stlAmt').oninput = upd;
+  $('stlCats').querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { ST_SET.cat = b.dataset.sc; $('stlCats').querySelectorAll('[data-sc]').forEach(x => x.setAttribute('aria-pressed', x === b)); upd(); });
+  $('stlTcats').querySelectorAll('[data-tc]').forEach(b => b.onclick = () => { ST_SET.tcat = b.dataset.tc; $('stlTcats').querySelectorAll('[data-tc]').forEach(x => x.setAttribute('aria-pressed', x === b)); upd(); });
+  $('stlBox').querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { ST_SET.treat = b.dataset.tr === '1'; $('stlBox').querySelectorAll('[data-tr]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('stlTcatW').hidden = !ST_SET.treat; upd(); });
+  $('stlSave').onclick = () => {
+    const a = amt(), left = owed - a, note = $('stlNote').value.trim(), list = [];
+    if (bad()) return toast(tl('Enter an amount like 300 or 300.50', 'ใส่จำนวนเงิน เช่น 300 หรือ 300.50'));
+    if (a > owed) return toast(tl(`${person(k)} only owes you ฿${fm(owed)}`, `${person(k)} ค้างคุณแค่ ฿${fm(owed)}`));
+    if (a && !ST_SET.cat) return toast(tl('Pick a category for what they paid', 'เลือกหมวดของเงินที่เขาออกแทน'));
+    if (a) list.push({ type: 'expense', date: ST.today, amount: a, from: 'person:' + k, cat: ST_SET.cat, settle: true, ...(note ? { note } : {}) });
+    if (left > 0 && ST_SET.treat) list.push({ type: 'expense', date: ST.today, amount: left, from: 'person:' + k, cat: ST_SET.tcat, settle: true, note: tl(`Treat ${person(k)}`, `เลี้ยง${person(k)}`) });
+    if (!list.length) return toast(tl('Enter what they paid, or choose My treat', 'ใส่เงินที่เขาออกแทน หรือเลือก "ฉันเลี้ยง"'));
+    for (const e of list) { const v = C.validate(ST, e); if (!v.ok) return toast(tr(v.errors[0].msg)); }
+    const ids = list.map(e => { const x = { ...e, id: ST.nextId++ }; ST.entries.push(x); return x.id; });
+    undoStack = () => { ST.entries = ST.entries.filter(x => !ids.includes(x.id)); };
+    SETTLE = null; persist();
+    const now = Math.max(0, C.balances(ST)['person:' + k] || 0);
+    toast(tl(`Saved · ${person(k)} now owes ฿${fm(now)}`, `บันทึกแล้ว · ${person(k)} ค้าง ฿${fm(now)}`), true);
+    wallet();
+  };
+  upd();
 }
 
 // ---- account statement: where an account's balance came from, one cycle at a time
@@ -701,7 +756,7 @@ function openFold(en) { const h = [...document.querySelectorAll('#s-set .fold > 
 let openId = null;
 function rowHTML(e) {
   const st = e.type === 'expense' && e.shares ? C.shareStatus(ST, e.id) : [], wait = st.some(s => s.left > 0);
-  const tags = [e.type === 'expense' ? acct(e.from) : e.type === 'income' ? acct(e.to) : e.type === 'buy' ? acct(e.acct) : '', st.length ? st.map(s => s.p).join(', ') : ''].filter(Boolean);
+  const tags = [e.type === 'expense' ? (C.isPerson(e.from) ? tl(`paid by ${acct(e.from)}`, `${acct(e.from)}ออกให้`) : acct(e.from)) : e.type === 'income' ? acct(e.to) : e.type === 'buy' ? acct(e.acct) : '', st.length ? st.map(s => s.p).join(', ') : ''].filter(Boolean);
   const meta = [e.type === 'expense' && label(e) !== cn(e.cat) ? cn(e.cat) : '', ...tags].filter(Boolean);
   return `<div class="hwrap"><button class="crow" data-id="${e.id}" aria-expanded="${openId === e.id}"><span class="dt">${String(+e.date.slice(8)).padStart(2, '0')} ${MN()[+e.date.slice(5, 7) - 1]}</span>
     <span class="nm"><span class="n1">${esc(labelN(e))}${wait ? `<span class="dotw" title="${esc(tl('waiting refund', 'รอเพื่อนคืน'))}"></span>` : ''}${e.pre || e.off ? `<span class="pill">${e.off ? tl('paid outside', 'จ่ายนอกแอป') : tl('not deducted', 'ไม่หักยอด')}</span>` : ''}</span>${meta.length ? `<em class="n2">${esc(meta.join(' · '))}</em>` : ''}</span>${e.pre || e.off ? money(e).replace('class="num ', 'class="num prev ') : money(e)}</button>
@@ -726,7 +781,8 @@ function detailHTML(e) {
       ev.push(p ? { at: p.date, ok: 1, k: tl(`Left ${src}`, `เงินออกจาก ${src}`), v: `${D(p.date)} · ${tl('bill paid', 'จ่ายบิลแล้ว')}` } : { at: '9999', wait: 1, k: tl(`Left ${src}`, `เงินออกจาก ${src}`), v: `${tl('due', 'กำหนด')} ${D(s.due)}` });
     }
     if (e.bill) { const bl = (ST.bills || []).find(x => x.id === e.bill); if (bl) ev.push({ at: e.date, ok: 1, k: tl('Monthly bill', 'รายจ่ายประจำ'), v: esc(billName(bl)) }); }
-    if (C.isPerson(e.from)) ev.push({ at: '9999', wait: 1, k: tl(`Owed to ${person(e.from.slice(7))}`, `ค้าง${person(e.from.slice(7))}`), v: tl('settled in the next transfer', 'จ่ายรวมในการโอนครั้งถัดไป') });
+    if (C.isPerson(e.from) && e.settle) ev.push({ at: '9999', k: tl(`Paid by ${person(e.from.slice(7))}`, `${person(e.from.slice(7))}ออกให้`), v: tl('taken off what they owed you', 'หักจากที่เขาค้างคุณ') });
+    else if (C.isPerson(e.from)) ev.push({ at: '9999', wait: 1, k: tl(`Owed to ${person(e.from.slice(7))}`, `ค้าง${person(e.from.slice(7))}`), v: tl('settled in the next transfer', 'จ่ายรวมในการโอนครั้งถัดไป') });
     for (const s of C.shareStatus(ST, e.id)) ev.push(s.left === 0 ? { at: s.paidOn, ok: 1, k: tl(`${s.p} paid back`, `${s.p} คืนแล้ว`), v: `${D(s.paidOn)} · ฿${fm(s.amount)}` }
       : { at: '9999', wait: 1, k: tl(`${s.p} still owes`, `${s.p} ยังค้าง`), v: `฿${fm(s.left)}${s.left < s.amount ? tl(` of ${fm(s.amount)}`, ` จาก ${fm(s.amount)}`) : ''}` });
   } else {
@@ -759,7 +815,7 @@ function startEdit(id, back) {
   const e = ST.entries.find(x => x.id === id); if (!e) return;
   F = { ...blankForm(), type: e.type, amount: (e.amount / 100).toFixed(2), date: e.date, note: e.note || '', editingId: id, back };
   if (e.type === 'expense') { Object.assign(F, { from: C.isPot(e.from) ? 'POT' : e.from, pot: C.isPot(e.from) ? e.from.slice(4) : '', cat: e.cat, place: e.place || '' });
-    F.split = (e.shares || []).map(s => s.p); F.custom = Object.fromEntries((e.shares || []).map(s => [s.p, (s.amount / 100).toFixed(2)])); F.bill = e.bill || ''; F.potPay = e.potPay || ''; }
+    F.split = (e.shares || []).map(s => s.p); F.custom = Object.fromEntries((e.shares || []).map(s => [s.p, (s.amount / 100).toFixed(2)])); F.bill = e.bill || ''; F.potPay = e.potPay || ''; F.settle = !!e.settle; }
     F.pre = !!e.pre; F.off = !!e.off;
   if (e.type === 'income') Object.assign(F, { to: e.to, incCat: e.cat });
   if (e.type === 'transfer') Object.assign(F, { tFrom: e.from, tTo: e.to });
@@ -778,7 +834,7 @@ function buildEntry0() {
   const amount = C.toSatang(F.amount);
   if (F.type === 'expense') {
     const from = F.from === 'POT' ? 'pot:' + F.pot : F.from;
-    const e = { type: 'expense', date: F.date, amount, from, cat: F.cat };
+    const e = { type: 'expense', date: F.date, amount, from, cat: F.cat, ...(F.settle && C.isPerson(from) ? { settle: true } : {}) };
     if (F.bill) e.bill = F.bill;
     if (F.potPay && C.isCard(from)) e.potPay = F.potPay; // a pocket pays this card spend back later
     const old = F.editingId && ST.entries.find(x => x.id === F.editingId); if (old && old.tag) e.tag = old.tag; // keep the payday link when editing
@@ -883,7 +939,7 @@ function renderAdd() {
     if (e.pre || e.off) {}
     else if (C.isCard(e.from)) { const s = C.cardStatementOf(ST, e.from, e.date), src = esc(acct(cardFrom(e.from)));
       r(tl('Card bill', 'บิลบัตร'), `${tl('closes', 'สรุปยอด')} ${dly(s.close)}`); r(tl(`Leaves ${src}`, `เงินออกจาก ${src}`), `${tl('by', 'ภายใน')} ${dly(s.due)}`); }
-    else if (C.isPerson(e.from)) r(tl('Owed', 'ค้างจ่าย'), esc(person(e.from.slice(7))));
+    else if (C.isPerson(e.from)) r(e.settle ? tl('Paid by', 'ออกให้โดย') : tl('Owed', 'ค้างจ่าย'), esc(person(e.from.slice(7))) + (e.settle ? tl(' · taken off their debt', ' · หักจากที่ค้างคุณ') : ''));
     else r(tl('Leaves', 'เงินออกจาก'), `${esc(acct(e.from))} · ${dl(e.date)}`);
     if (e.bill) { const x = bills.find(y => y.id === e.bill); if (x) r(tl('Monthly bill', 'รายจ่ายประจำ'), tl(`${esc(billName(x))} · no longer set aside`, `${esc(billName(x))} · เลิกกันเงินส่วนนี้`)); }
     if (e.shares) r(tl('Friends owe you', 'เพื่อนต้องคืน'), '฿' + fm(C.sharesTotal(e)));
