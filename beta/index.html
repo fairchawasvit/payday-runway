@@ -673,6 +673,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .zfold>summary{padding:12px 0;color:var(--ink-2);font-size:14px;cursor:pointer;min-height:44px}
 .field.bad,input.bad{border-color:var(--debit)!important;outline:1px solid var(--debit)}.ferr{flex-basis:100%;color:var(--debit);font-size:13px;margin:4px 0 6px}
 .loan[data-ledger]{cursor:pointer}.ledhint{display:block;grid-column:1/-1;margin-top:6px;font-size:13px;color:var(--accent-ink)}.ledg{grid-column:1/-1;margin-top:8px;border-top:1px solid var(--line)}.ledg .lr{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--line)}.ledg .lr b{font-weight:600;text-align:right}.ledg .pos{color:var(--credit)}.ledg .neg{color:var(--debit)}.padsheet .padsave{width:100%;margin-top:8px;min-height:52px}.padsheet .padok.ghost{background:transparent;color:var(--ink-2);min-height:40px}
+.padsheet .padsave[hidden]{display:none}
 #s-add.padon{padding-bottom:340px}
 .qamt,.amtwrap{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.padsheet{transition:none}}
@@ -682,6 +683,7 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
 #s-set.sub .fold.open > h2{display:none} /* the page title already names this sub-page */
 
 /* history: search + filter on one row, filter panel, two-line rows */
+.chip.del{color:var(--debit)}.linkbtn.pdel{min-height:44px;padding:0 6px;font-size:13px;color:var(--ink-2)}
 .hqbar{display:flex;gap:8px;align-items:center}.hqbar #hq{flex:1;min-width:0;margin:0}
 .fbtn{position:relative;flex:none;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:15px}
 .fbtn[aria-expanded="true"]{border-color:var(--ink)}
@@ -976,6 +978,8 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <div class="ledger" id="catEd"></div>
       <button class="btn link" data-goplan data-en="Set budgets in the salary plan ›" data-th="ตั้งงบในแผนเงินเดือน ›">Set budgets in the salary plan ›</button>
       <p class="hint" data-en="Rename anytime: past entries follow the new name. Archive hides a category from new entries but keeps its history." data-th="เปลี่ยนชื่อได้ตลอด รายการเก่าเปลี่ยนตาม · เก็บ = ซ่อนจากการจดใหม่ แต่ประวัติยังอยู่">Rename anytime.</p></div>
+    <div class="sec fold"><h2><span class="h" data-en="Income kinds" data-th="ประเภทรายรับ">Income kinds</span></h2><div class="ledger" id="incEd"></div>
+      <p class="hint" data-en="Hidden kinds leave the + form. Past entries keep them." data-th="ซ่อนแล้วจะไม่ขึ้นตอนจด รายการเก่ายังอยู่ครบ">Hidden kinds leave the + form.</p></div>
     <div class="sec fold"><h2><span class="h" data-en="People" data-th="คน">People</span></h2><div class="ledger" id="pplEd"></div>
       <p class="hint" data-en="Rename: past entries follow. Remove only when nothing is owed; past entries keep the name." data-th="เปลี่ยนชื่อแล้วรายการเก่าเปลี่ยนตาม · ลบได้เมื่อไม่มียอดค้าง รายการเก่ายังเห็นชื่อเดิม">Rename: past entries follow.</p></div>
     <div class="sec fold"><h2><span class="h" data-en="Starting balances" data-th="ยอดตอนเริ่มใช้">Starting balances</span></h2><div class="ledger" id="openEd"></div>
