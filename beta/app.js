@@ -952,7 +952,7 @@ function renderAdd() {
     $('placeChips').innerHTML = hits.map((p, i) => F.placeDel ? `<button type="button" class="chip del" data-i="${i}" aria-label="${esc(tl(`Remove ${p.n}`, `ลบ ${p.n}`))}">✕ ${esc(p.n)}</button>` : `<button type="button" class="chip" data-i="${i}" aria-pressed="${p.n.toLowerCase() === q}">${esc(p.n)}<span class="pill">${esc(cn(p.c))}</span></button>`).join('')
       + (ST.places.length ? `<button type="button" class="linkbtn pdel" id="placeDel">${F.placeDel ? tl('Done', 'เสร็จ') : tl('Remove shops', 'ลบร้าน')}</button>` : '');
     $('placeChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const p = hits[+b.dataset.i];
-      if (F.placeDel) { ST.places = ST.places.filter(x => x !== p); persist(); toast(tl(`Removed ${p.n} from suggestions`, `ลบ ${p.n} ออกจากรายการแนะนำแล้ว`)); renderAdd(); return; }
+      if (F.placeDel) { const before = ST.places; ST.places = ST.places.filter(x => x !== p); undoStack = () => { ST.places = before; }; persist(); toast(tl(`Removed ${p.n} from suggestions`, `ลบ ${p.n} ออกจากรายการแนะนำแล้ว`), true); renderAdd(); return; }
       F.place = p.n; F.cat = p.c; renderAdd(); });
     if ($('placeDel')) $('placeDel').onclick = () => { F.placeDel = !F.placeDel; renderAdd(); };
     $('people').innerHTML = withCur(friendList(), null).concat(F.split.filter(p => !friendList().includes(p))).map(p => `<button type="button" class="chip" aria-pressed="${F.split.includes(p)}" data-p="${esc(p)}">${esc(p)}</button>`).join('');

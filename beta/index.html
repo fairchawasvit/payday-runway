@@ -580,6 +580,9 @@ summary{min-height:44px;display:flex;align-items:center}
 .num.prev{color:var(--ink-3)}
 .qsrow{display:flex;flex-wrap:wrap;gap:8px}
 html,body{overscroll-behavior-y:none}
+/* a sheet is open: the page behind must not scroll (iPhone passes the swipe through otherwise) */
+html:has(.qsheet:not([hidden])),html:has(.qsheet:not([hidden])) body{overflow:hidden}
+.qsheet,.qsbox{overscroll-behavior:contain}
 /* iOS home-screen apps leave a gap under a fixed bar when the page is shorter than the screen: keep every page at least a screen tall */
 body{min-height:100vh;min-height:100lvh}
 .screen,#s-add:has(#quick:not([hidden])){min-height:calc(100dvh - 130px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
