@@ -182,7 +182,8 @@ const cardFrom = k => (cardCfg(k) || {}).from || ST.spendTo;
 const friendList = () => [...new Set([...ST.people, ...ST.entries.flatMap(e => (e.shares || []).map(s => s.p))])].filter(p => !(ST.hiddenPeople || []).includes(p) && !isRefund(p));
 // a 'refund pending' is kept like a friend who owes you (so it never counts as your spending), but it is shown and paid back as money coming back to an account
 const isRefund = p => !!(ST.refunds || {})[p];
-function refundTarget(p) { const e = sorted().find(x => x.type === 'expense' && (x.shares || []).some(s => s.p === p)); return (ST.refunds || {})[p] || (e && e.from) || ST.spendTo; }
+function refundTarget(p) { const e = sorted().find(x => x.type === 'expense' && (x.shares || []).some(s => s.p === p)), ok = k => k && (liveAccts().includes(k) || liveCards().includes(k));
+  const t = (ST.refunds || {})[p] || (e && e.from); return ok(t) ? t : ST.spendTo; }
 // where 'it came back' goes: the card it was charged to while the card still owes that much, else the spending account
 function refundPrefill(p, v) { const t = refundTarget(p), to = C.isCard(t) && cardOwed(t) < v ? ST.spendTo : t; return { ...blankForm(), type: 'income', incCat: '__repay', repay: p, amount: (v / 100).toFixed(2), to }; }
 // rename someone everywhere: friend list, splits and money owed to/by them
@@ -194,7 +195,8 @@ function renamePerson(a, b) {
     if (e.from === 'person:' + a) e.from = 'person:' + b;
     if (e.to === 'person:' + a) e.to = 'person:' + b;
   }
-  ST.hiddenPeople = (ST.hiddenPeople || []).filter(p => p !== b);
+  ST.hiddenPeople = (ST.hiddenPeople || []).filter(p => p !== b).map(p => (p === a ? b : p));
+  if ((ST.refunds || {})[a]) { ST.refunds = { ...ST.refunds, [b]: ST.refunds[a] }; delete ST.refunds[a]; }
   persist();
 }
 function acct(a) {
@@ -369,8 +371,8 @@ function home() {
   if (owe.length > 1) T.push({ id: 'ppl', cls: 'green', ico: 'i-user', t: tl(`${owe.length} friends owe you ฿${fm(owe.reduce((t, [, v]) => t + v, 0))}`, `เพื่อนค้างคืน ${owe.length} คน รวม ฿${fm(owe.reduce((t, [, v]) => t + v, 0))}`),
     sub: owe.map(([k, v]) => `${person(k)} ${fm0(v)}`).join(' · '), btn: tl('View', 'ดู'), fn: () => { go('wallet'); setTimeout(() => $('pplSec').scrollIntoView({ block: 'start' }), 50); } });
   Object.entries(r.people).filter(([k, v]) => !isRefund(k) && (v < 0 || (v > 0 && owe.length === 1))).sort((a, z) => z[1] - a[1]).forEach(([k, v]) => T.push({ id: 'ppl', cls: v > 0 ? 'green' : '', ico: 'i-user',
-    t: v > 0 ? tl(`${person(k)} owes you ฿${fm(v)}`, `${person(k)} ค้างคืน ฿${fm(v)}`) : tl(`You owe ${person(k)} ฿${fm(-v)}`, `คุณค้าง${person(k)} ฿${fm(-v)}`),
-    sub: v > 0 ? tl('Tap Got it, then change the amount if they paid part', 'กด ได้รับ แล้วแก้ยอดได้ถ้าคืนไม่ครบ') : tl('Tap Paid, then change the amount if you paid part', 'กด จ่ายแล้ว แล้วแก้ยอดได้ถ้าจ่ายไม่ครบ'), btn: v > 0 ? tl('Got it', 'ได้คืน') : tl('Paid', 'จ่ายแล้ว'),
+    t: v > 0 ? tl(`${person(k)} owes you ฿${fm(v)}`, `${person(k)} ค้างคุณ ฿${fm(v)}`) : tl(`You owe ${person(k)} ฿${fm(-v)}`, `คุณค้าง${person(k)} ฿${fm(-v)}`),
+    sub: v > 0 ? tl('Tap Got it, then change the amount if they paid part', 'กด ได้รับเงิน แล้วแก้ยอดได้ถ้าคืนไม่ครบ') : tl('Tap Paid, then change the amount if you paid part', 'กด จ่ายแล้ว แล้วแก้ยอดได้ถ้าจ่ายไม่ครบ'), btn: v > 0 ? tl('Received', 'ได้รับเงิน') : tl('Paid', 'จ่ายแล้ว'),
     fn: () => { const amount = (Math.abs(v) / 100).toFixed(2); F = v > 0 ? { ...blankForm(), type: 'income', incCat: '__repay', repay: k, amount } : { ...blankForm(), type: 'transfer', tFrom: ST.spendTo, tTo: 'person:' + k, amount }; go('add'); } }));
   { const pay = planPay(), salDone = salaryIn(pay);
     if ((r.daysLeft <= 2 || pay <= ST.today) && !salDone) T.unshift({ id: 'plan', ico: 'i-split', t: pay <= ST.today ? tl(`Payday ${dl(pay)}: see what to move`, `วันเงินเดือนเข้า ${dl(pay)} · ดูสิ่งที่ต้องโอน`) : tl(`New cycle ${dl(pay)}: see what to move when salary arrives`, `รอบใหม่เริ่ม ${dl(pay)} · เงินเดือนเข้าแล้วดูสิ่งที่ต้องโอน`),
@@ -1678,7 +1680,7 @@ function renderSet() {
       if (ST.cats.some(x => x !== c && (x.en === v || x.th === v))) { toast(tl('That name is already used', 'มีชื่อนี้แล้ว')); ev.target.value = L === 'th' ? c.th : c.en; return; }
       L === 'th' ? (c.th = v) : (c.en = v); persist(); toast(tl('Renamed. Past entries follow.', 'เปลี่ยนชื่อแล้ว รายการเก่าเปลี่ยนตาม')); };
     $('ca' + i).onclick = () => { if (!c.arch && ST.cats.filter(x => !x.arch).length <= 1) { toast(tl('Keep at least one category', 'ต้องเหลืออย่างน้อยหนึ่งหมวด')); return; }
-      c.arch = !c.arch; if (c.arch && F.cat === c.id) F.cat = ST.cats.find(x => !x.arch).id; persist(); toast(c.arch ? tl('Archived. History kept.', 'เก็บแล้ว ประวัติยังอยู่') : tl('Restored', 'คืนแล้ว')); renderSet(); };
+      c.arch = !c.arch; if (c.arch && F.cat === c.id) F.cat = ST.cats.find(x => !x.arch).id; persist(); toast(c.arch ? tl('Archived. History kept.', 'เก็บแล้ว ประวัติยังอยู่') : tl('Restored', 'กู้คืนแล้ว')); renderSet(); };
   });
   $('addCat').onclick = () => { const v = $('newCat').value.trim(); if (!v) { $('newCat').focus(); return; }
     if (ST.cats.some(x => x.en === v || x.th === v)) { toast(tl('That name is already used', 'มีชื่อนี้แล้ว')); return; }
@@ -1788,7 +1790,7 @@ function renderMoneySettings(bal) {
         if (a.k === ST.salaryTo || a.k === ST.spendTo) return show(tl('Salary or spending goes here. Pick another account below first.', 'บัญชีนี้รับเงินเดือนหรือใช้จ่ายอยู่ เปลี่ยนในหัวข้อเงินเดือนก่อน'));
         if (ST.cards.some(c => !c.arch && c.from === a.k) || (ST.bills || []).some(b => b.from === a.k)) return show(tl('A card or bill is paid from here. Change that first.', 'มีบัตรหรือรายจ่ายประจำที่จ่ายจากบัญชีนี้ เปลี่ยนก่อน'));
       }
-      a.arch = !a.arch; saved(a.arch ? tl('Removed. History kept.', 'ลบแล้ว ประวัติยังอยู่') : tl('Restored', 'คืนแล้ว'));
+      a.arch = !a.arch; saved(a.arch ? tl('Removed. History kept.', 'ลบแล้ว ประวัติยังอยู่') : tl('Restored', 'กู้คืนแล้ว'));
     };
   });
   $('addAcct').onclick = () => { const v = $('newAcct').value.trim(); if (!v || nameTaken(v)) { fieldErr($('newAcct'), v ? TAKEN() : BLANK()); return; }
@@ -1808,7 +1810,7 @@ function renderMoneySettings(bal) {
     const n = $('kn' + i); if (n) n.onchange = ev => { const v = ev.target.value.trim(); if (!v || nameTaken(v, c.k)) { ev.target.value = acct(c.k); fieldErr(ev.target, v ? TAKEN() : BLANK()); return; } c.n = v; saved(); };
     $('ka' + i).onclick = () => { const owe = bal[c.k] || 0;
       if (!c.arch && owe !== 0) { const w = $('kw' + i); w.textContent = tl(`Pay off the ฿${fm(owe)} first`, `จ่ายยอด ฿${fm(owe)} ให้หมดก่อน`); w.hidden = false; return; }
-      c.arch = !c.arch; saved(c.arch ? tl('Removed. History kept.', 'ลบแล้ว ประวัติยังอยู่') : tl('Restored', 'คืนแล้ว')); };
+      c.arch = !c.arch; saved(c.arch ? tl('Removed. History kept.', 'ลบแล้ว ประวัติยังอยู่') : tl('Restored', 'กู้คืนแล้ว')); };
     if (c.arch) return;
     const days = () => {
       const cl = +$('kc' + i).value, du = +$('kd' + i).value;
