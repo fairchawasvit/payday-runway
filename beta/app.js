@@ -574,9 +574,10 @@ const potWord = s => ({ ontime: tl('on track', 'ทันกำหนด'), late
 function wallet() {
   const r = C.safeToSpend(ST, ST.today), b = r.balances;
   const accts = liveAccts();
-  $('wAcctSum').textContent = fmS(accts.reduce((s, k) => s + (b[k] || 0), 0));
+  const isInvA = k => !!(ST.accounts.find(a => a.k === k) || {}).inv;
+  $('wAcctSum').textContent = fmS(accts.filter(k => !isInvA(k)).reduce((s, k) => s + (b[k] || 0), 0));
   const wr = (hf, ico, name, sub, val, cls = '') => `<button class="wrow" data-hf="${esc(hf)}"><span class="sico" style="margin:0"><svg class="i"><use href="#${ico}"/></svg></span><span class="k">${esc(name)}${sub ? `<small>${sub}</small>` : ''}</span><b class="num ${cls}">${val}</b><span class="chev">›</span></button>`;
-  $('wAccts').innerHTML = accts.map(k => wr('a:' + k, (ST.accounts.find(a => a.k === k) || {}).inv ? 'i-chart' : 'i-bank', acct(k), [k === ST.salaryTo ? tl('salary in', 'เงินเดือนเข้า') : '', k === ST.spendTo ? tl('spending', 'ใช้จ่ายประจำ') : ''].filter(Boolean).join(' · '), fm(b[k] || 0))).join('');
+  $('wAccts').innerHTML = accts.map(k => wr('a:' + k, (ST.accounts.find(a => a.k === k) || {}).inv ? 'i-chart' : 'i-bank', acct(k), [isInvA(k) ? tl('investment · not in totals', 'เงินลงทุน · ไม่นับในยอดรวม') : '', k === ST.salaryTo ? tl('salary in', 'เงินเดือนเข้า') : '', k === ST.spendTo ? tl('spending', 'ใช้จ่ายประจำ') : ''].filter(Boolean).join(' · '), fm(b[k] || 0))).join('');
   const cards = liveCards();
   $('wCardSec').hidden = !cards.length;
   const owedAll = cards.reduce((s, k) => s + cardOwed(k), 0); $('wCardSum').textContent = '฿' + fm(owedAll); $('wCardSum').classList.toggle('neg', owedAll > 0);
@@ -590,7 +591,7 @@ function wallet() {
   // loans on bills
   const loans = (ST.bills || []).map(bl => ({ bl, x: C.loanStatus(ST, bl, ST.today) })).filter(o => o.x);
   $('wLoanSec').hidden = !loans.length;
-  $('wLoanSum').textContent = '฿' + fm0(loans.reduce((s, o) => s + o.x.left, 0));
+  $('wLoanSum').textContent = '฿' + fm(loans.reduce((s, o) => s + o.x.left, 0));
   $('wLoans').innerHTML = loans.map(({ bl, x }) => { const pct = Math.min(100, x.paid / x.total * 100), open = LEDGER_OPEN.has(bl.id);
     const led = open ? `<div class="ledg">${C.billLedger(ST, bl, ST.today).map(r => `<div class="lr"><span>${tl('Cycle', 'รอบ')} ${dl(r.start)} – ${dl(r.end)}</span><b class="${r.paid >= bl.amount ? 'pos' : 'neg'}">${r.paid >= bl.amount ? '✓ ' + fm0(r.paid) + (r.before ? tl(' · before the app', ' · จ่ายก่อนใช้แอป') : ' · ' + r.dates.map(dl).join(', ')) : r.paid ? tl(`part ฿${fm0(r.paid)} of ${fm0(bl.amount)}`, `จ่ายบางส่วน ฿${fm0(r.paid)} จาก ${fm0(bl.amount)}`) : tl('✗ not paid yet', '✗ ยังไม่จ่าย')}</b></div>`).join('')}</div>` : '';
     return `<div class="loan" role="button" tabindex="0" data-ledger="${esc(bl.id)}" aria-expanded="${open}"><span class="k">${esc(billName(bl))}<small>${x.left ? tl(`฿${fm0(x.perPay)} per payment · paid ${Math.min(x.nPaid, x.nTotal)} of ${x.nTotal}`, `งวดละ ฿${fm0(x.perPay)} · จ่ายแล้ว ${Math.min(x.nPaid, x.nTotal)} จาก ${x.nTotal} งวด`) : tl('Paid off. You can remove this bill in Settings.', 'ผ่อนครบแล้ว ลบบิลนี้ได้ในตั้งค่า')}</small></span>

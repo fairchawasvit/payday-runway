@@ -691,6 +691,11 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
 .pk[data-pot]{cursor:pointer}.pst{color:var(--credit);font-size:12px}.pst.late{color:var(--debit)}
 .foldw>h2{cursor:pointer}.foldw>h2::after{content:"⌄";margin-left:8px;color:var(--ink-3)}.foldw.shut>h2::after{content:"›"}.foldw.shut>:not(h2){display:none!important}.foldw.shut{padding-bottom:4px}
 .actdot .h::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--debit);margin-left:6px;vertical-align:middle}
+/* wallet headers: name left, amount always on the right edge, chevron after it */
+#s-wallet .sec h2{gap:8px}#s-wallet .sec h2 > .num{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+#s-wallet .num{font-variant-numeric:tabular-nums}
+#s-wallet .sec h2::after{content:"";display:inline-block;width:12px;margin-left:0;text-align:center;flex:none}
+#s-wallet .foldw>h2::after{content:"";width:7px;height:7px;margin:0 2.5px;border-right:1.5px solid var(--ink-3);border-bottom:1.5px solid var(--ink-3);transform:translateY(-2px) rotate(45deg);transition:transform .18s ease-out}#s-wallet .foldw.shut>h2::after{content:"";transform:rotate(-45deg)}
 .hqbar{display:flex;gap:8px;align-items:center}.hqbar #hq{flex:1;min-width:0;margin:0}
 .fbtn{position:relative;flex:none;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:15px}
 .fbtn[aria-expanded="true"]{border-color:var(--ink)}
