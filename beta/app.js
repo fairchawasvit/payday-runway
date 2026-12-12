@@ -1119,11 +1119,7 @@ function renderQuick() {
   drawPad($('qPad'), renderQuick);
 }
 document.querySelectorAll('.padok').forEach(b => b.onclick = () => setPad(false));
-// the quick keypad carries the Save button too, so the keyboard never hides it
-{ const ok = $('qSheetPad').querySelector('.padok'), sv = document.createElement('button'); sv.type = 'button'; sv.className = 'btn padsave'; sv.hidden = true; ok.before(sv);
-  sv.onclick = () => { setPad(false); $('qSave').click(); };
-  const sync = () => { const off = $('qSave').disabled; sv.hidden = off; sv.disabled = off; sv.textContent = $('qSave').textContent; ok.classList.toggle('ghost', !off); };
-  new MutationObserver(sync).observe($('qSave'), { attributes: true, childList: true, characterData: true, subtree: true }); sync(); }
+// Save stays in one place above the keypad (owner's choice, beta 75); the keypad has no Save copy
 document.querySelector('.qamt').onclick = () => setPad(true);
 $('amt').addEventListener('click', () => { if ($('amt').readOnly) setPad(true); });
 const dateLbl = () => `${tl('Date', 'วันที่')} <b>${esc(F.date === ST.today ? tl('Today', 'วันนี้') : F.date === C.addDays(ST.today, -1) ? tl('Yesterday', 'เมื่อวาน') : dl(F.date))}</b>${isPre() ? ' · ' + tl('not deducted', 'ไม่หักยอด') : ''}`;
