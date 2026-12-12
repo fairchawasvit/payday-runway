@@ -603,10 +603,11 @@ function wallet() {
   { const cash = accts.filter(k => !(ST.accounts.find(a => a.k === k) || {}).inv), hasInv = cash.length < accts.length;
     const have = cash.reduce((s, k) => s + (b[k] || 0), 0) + pots.reduce((s, p) => s + (b['pot:' + p.id] || 0), 0);
     const owe = liveCards().reduce((s, k) => s + Math.max(0, b[k] || 0), 0);
-    $('wHave').innerHTML = `<small>${tl('Money you have now (incl. money set aside)', 'เงินที่มีตอนนี้ (รวมเงินที่กันไว้)')}</small><b class="num">฿${fm(have)}</b>`
-      + (owe ? `<span>${tl('After the card bill', 'หลังจ่ายบิลบัตร')} <b class="num" style="display:inline;font-size:13px">฿${fm(have - owe)}</b></span>` : '')
+    const inA = cash.reduce((s, k) => s + (b[k] || 0), 0), inP = have - inA; void owe;
+    $('wHave').innerHTML = `<small>${tl('All money in accounts', 'เงินในบัญชีทั้งหมด')}</small><b class="num">฿${fm(have)}</b>`
+      + `<span>${tl('Accounts', 'บัญชี')} <span class="num">฿${fm(inA)}</span> + MAKE <span class="num">฿${fm(inP)}</span></span>`
       + `<span style="display:block;margin-top:4px;color:var(--ink-3)">${tl('Not counted: money owed to you, refunds', 'ไม่นับ: เงินที่คนค้างคุณ เงินรอคืน')}${hasInv ? tl(', investments', ' และเงินลงทุน') : ''}</span>`; }
-  $('potSum').textContent = fmS(pots.reduce((s, p) => s + (b['pot:' + p.id] || 0), 0));
+  $('potSum').textContent = (WSHUT.includes('wPotSec') ? tl(`${pots.length} pots · `, `${pots.length} กอง · `) : '') + fmS(pots.reduce((s, p) => s + (b['pot:' + p.id] || 0), 0));
   $('pots').innerHTML = pots.map(p => { const have = b['pot:' + p.id] || 0;
     const [h0, f0] = potRef(p, have), x = C.potPlan(p, h0, f0), late = x.status === 'late';
     return `<div class="pk"${p.id === 'cashflow' ? '' : ` data-pot="${esc(p.id)}" role="button" aria-expanded="${POT_OPEN === p.id}"`}><span>${esc(pn(p))}</span><span class="num">${fm(have)}</span>${p.goal ? `<div class="meta"><div class="bar"><i style="width:${Math.max(0, Math.min(100, have / p.goal * 100))}%"></i></div><span class="num">${fm0(p.goal)}</span></div>` : ''}${p.id === 'cashflow' ? '' : POT_OPEN === p.id ? `<div class="meta" style="${late ? 'color:var(--debit)' : ''}">${esc(potLine(p, h0, f0))}</div>` : potWord(x.status) ? `<div class="meta"><span class="pst ${late ? 'late' : ''}">${potWord(x.status)}</span></div>` : ''}</div>`; }).join('');
@@ -629,10 +630,10 @@ function wallet() {
 
   // lower sections fold; one that needs action opens itself (card bill due within 7 days, a friend owes you)
   const due7 = C.addDays(ST.today, 7), cardAct = cards.some(k => C.statements(ST, ST.today, k).some(s => s.closed && s.remaining > 0 && s.due <= due7));
-  const act = { wCardSec: cardAct, pplSec: ppl.some(([, v]) => v > 0), wLoanSec: false, rfSec: false };
+  const act = { wPotSec: false, wCardSec: cardAct, pplSec: ppl.some(([, v]) => v > 0), wLoanSec: false, rfSec: false };
   for (const id in act) { const sec = $(id), h = sec.querySelector('h2'), shut = !act[id] && WSHUT.includes(id);
     sec.classList.add('foldw'); sec.classList.toggle('shut', shut); h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', String(!shut)); h.classList.toggle('actdot', act[id]);
-    h.onclick = () => { if (act[id]) return toast(tl('Stays open: something here needs you', 'เปิดไว้เพราะมีเรื่องต้องจัดการ')); WSHUT = WSHUT.includes(id) ? WSHUT.filter(x => x !== id) : [...WSHUT, id]; try { localStorage.setItem('wshut', JSON.stringify(WSHUT)); } catch (e) {} wallet(); }; }
+    h.onclick = ev => { if (ev.target.closest('button')) return; if (act[id]) return toast(tl('Stays open: something here needs you', 'เปิดไว้เพราะมีเรื่องต้องจัดการ')); WSHUT = WSHUT.includes(id) ? WSHUT.filter(x => x !== id) : [...WSHUT, id]; try { localStorage.setItem('wshut', JSON.stringify(WSHUT)); } catch (e) {} wallet(); }; }
   // check against the bank app
 }
 
