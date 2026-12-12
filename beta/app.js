@@ -1657,8 +1657,9 @@ function renderSet() {
       const d = $('pd' + i); if (d) d.onclick = () => { if (!d.dataset.armed) { d.dataset.armed = 1; d.textContent = tl('Tap again', 'แตะอีกครั้ง'); return; }
         ST.people = ST.people.filter(x => x !== p); ST.hiddenPeople = [...new Set([...(ST.hiddenPeople || []), p])]; persist(); toast(tl(`Removed ${p}. Past entries keep the name.`, `ลบ ${p} แล้ว รายการเก่ายังมีชื่อนี้อยู่`)); renderSet(); }; }); }
   // the running version = the cache this copy was loaded from (old caches are deleted when a new version takes over)
-  if (window.caches) caches.keys().then(ks => { const v = ks.filter(k => /\d/.test(k) && k.startsWith('beta-') === location.pathname.includes('/beta/')).sort((a, b) => (+b.match(/\d+$/) || 0) - (+a.match(/\d+$/) || 0))[0]; const el = $('verInfo');
-    if (v && el) { el.textContent = tl('Version ', 'เวอร์ชัน ') + v.replace(/^beta-runway-/, 'beta ').replace(/^payday-runway-?/, ''); el.hidden = false; } }).catch(() => {});
+  // the version actually running = the worker in control of this page
+  { const c = navigator.serviceWorker && navigator.serviceWorker.controller, el = $('verInfo');
+    if (c && el) { const ch = new MessageChannel(); ch.port1.onmessage = ev => { el.textContent = tl('Version ', 'เวอร์ชัน ') + String(ev.data).replace(/^beta-runway-/, 'beta ').replace(/^runway-?/, ''); el.hidden = false; }; c.postMessage('ver', [ch.port2]); } }
   $('swatches').innerHTML = ACCENTS.map(x => `<button class="sw" style="--c:${isDark() ? x.d : x.l}" aria-pressed="${PREF.accent === x.id}" aria-label="${x.id}" data-a="${x.id}"></button>`).join('') +
     `<label class="sw custom" aria-pressed="${PREF.accent === 'custom'}" title="${tl('Custom', 'กำหนดเอง')}"><input type="color" id="customColor" value="${PREF.custom || '#c9760a'}" aria-label="${tl('Custom colour', 'สีกำหนดเอง')}"></label>`;
   $('swatches').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { PREF.accent = b.dataset.a; savePref(); applyLook(); renderSet(); });
