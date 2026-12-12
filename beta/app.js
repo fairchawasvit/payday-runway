@@ -569,6 +569,8 @@ function homeCats(cs) {
 }
 let TODO_ALL = false; // Home shows the two most urgent to-dos until asked for the rest
 let RA = null; // account being checked against the bank app
+let POT_OPEN = null, WSHUT = (() => { try { return JSON.parse(localStorage.getItem('wshut') || '[]'); } catch (e) { return []; } })();
+const potWord = s => ({ ontime: tl('on track', 'ทันกำหนด'), late: tl('behind plan', 'ช้ากว่าแผน'), done: tl('reached ✓', 'ครบเป้าแล้ว ✓') })[s] || '';
 function wallet() {
   const r = C.safeToSpend(ST, ST.today), b = r.balances;
   const accts = liveAccts();
@@ -607,7 +609,8 @@ function wallet() {
   $('potSum').textContent = fmS(pots.reduce((s, p) => s + (b['pot:' + p.id] || 0), 0));
   $('pots').innerHTML = pots.map(p => { const have = b['pot:' + p.id] || 0;
     const [h0, f0] = potRef(p, have), x = C.potPlan(p, h0, f0), late = x.status === 'late';
-    return `<div class="pk"><span>${esc(pn(p))}</span><span class="num">${fm(have)}</span>${p.goal ? `<div class="meta"><div class="bar"><i style="width:${Math.max(0, Math.min(100, have / p.goal * 100))}%"></i></div><span class="num">${fm0(p.goal)}</span></div>` : ''}${p.id === 'cashflow' ? '' : `<div class="meta" style="${late ? 'color:var(--debit)' : ''}">${esc(potLine(p, h0, f0))}</div>`}</div>`; }).join('');
+    return `<div class="pk"${p.id === 'cashflow' ? '' : ` data-pot="${esc(p.id)}" role="button" aria-expanded="${POT_OPEN === p.id}"`}><span>${esc(pn(p))}</span><span class="num">${fm(have)}</span>${p.goal ? `<div class="meta"><div class="bar"><i style="width:${Math.max(0, Math.min(100, have / p.goal * 100))}%"></i></div><span class="num">${fm0(p.goal)}</span></div>` : ''}${p.id === 'cashflow' ? '' : POT_OPEN === p.id ? `<div class="meta" style="${late ? 'color:var(--debit)' : ''}">${esc(potLine(p, h0, f0))}</div>` : potWord(x.status) ? `<div class="meta"><span class="pst ${late ? 'late' : ''}">${potWord(x.status)}</span></div>` : ''}</div>`; }).join('');
+  $('pots').querySelectorAll('.pk[data-pot]').forEach(r => r.onclick = () => { POT_OPEN = POT_OPEN === r.dataset.pot ? null : r.dataset.pot; wallet(); });
   // people
   const ppl = Object.entries(r.people).filter(([k, v]) => v !== 0 && !isRefund(k)).sort((a, z) => z[1] - a[1]), rfs = Object.entries(r.people).filter(([k, v]) => v > 0 && isRefund(k));
   $('rfSec').hidden = !rfs.length; $('rfSum').textContent = rfs.length ? '+฿' + fm(rfs.reduce((t, [, v]) => t + v, 0)) : '';
@@ -624,6 +627,12 @@ function wallet() {
     go('add'); // the entry screen shows the amount (change it for a part payment) and the account before saving
   });
 
+  // lower sections fold; one that needs action opens itself (card bill due within 7 days, a friend owes you)
+  const due7 = C.addDays(ST.today, 7), cardAct = cards.some(k => C.statements(ST, ST.today, k).some(s => s.closed && s.remaining > 0 && s.due <= due7));
+  const act = { wCardSec: cardAct, pplSec: ppl.some(([, v]) => v > 0), wLoanSec: false, rfSec: false };
+  for (const id in act) { const sec = $(id), h = sec.querySelector('h2'), shut = !act[id] && WSHUT.includes(id);
+    sec.classList.add('foldw'); sec.classList.toggle('shut', shut); h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', String(!shut)); h.classList.toggle('actdot', act[id]);
+    h.onclick = () => { if (act[id]) return toast(tl('Stays open: something here needs you', 'เปิดไว้เพราะมีเรื่องต้องจัดการ')); WSHUT = WSHUT.includes(id) ? WSHUT.filter(x => x !== id) : [...WSHUT, id]; try { localStorage.setItem('wshut', JSON.stringify(WSHUT)); } catch (e) {} wallet(); }; }
   // check against the bank app
 }
 

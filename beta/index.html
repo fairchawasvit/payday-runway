@@ -688,6 +688,9 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
 /* history: search + filter on one row, filter panel, two-line rows */
 .chip.del{color:var(--debit)}.linkbtn.pdel{min-height:44px;padding:0 6px;font-size:13px;color:var(--ink-2)}
 .have{background:var(--surface);border-radius:16px;padding:14px 16px;margin:0 0 4px}.have small{display:block;font-size:13px;color:var(--ink-3)}.have b{display:block;font-size:28px;font-weight:700;letter-spacing:-.3px;margin:2px 0}.have span{font-size:13px;color:var(--ink-2)}
+.pk[data-pot]{cursor:pointer}.pst{color:var(--credit);font-size:12px}.pst.late{color:var(--debit)}
+.foldw>h2{cursor:pointer}.foldw>h2::after{content:"⌄";margin-left:8px;color:var(--ink-3)}.foldw.shut>h2::after{content:"›"}.foldw.shut>:not(h2){display:none!important}.foldw.shut{padding-bottom:4px}
+.actdot .h::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--debit);margin-left:6px;vertical-align:middle}
 .hqbar{display:flex;gap:8px;align-items:center}.hqbar #hq{flex:1;min-width:0;margin:0}
 .fbtn{position:relative;flex:none;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:15px}
 .fbtn[aria-expanded="true"]{border-color:var(--ink)}
@@ -801,7 +804,6 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <p class="hint" data-en="Money friends owe you is not counted as safe to spend until it arrives. Tap Received, then change the amount if they paid part of it." data-th="เงินที่เพื่อนค้างยังไม่นับเป็นเงินใช้ได้จนกว่าจะได้รับจริง · กด ได้รับ แล้วแก้ยอดได้ถ้าคืนไม่ครบ">Money friends owe you is not counted until it arrives.</p>
     </div>
     <div class="sec" id="rfSec" hidden><h2><span class="h" data-en="Refunds pending" data-th="เงินรอคืน">Refunds pending</span><span class="num pos" id="rfSum"></span></h2><div class="ledger" id="rfList"></div></div>
-    <p class="hint" data-en="Tap an account to see each entry and check it against your bank app." data-th="แตะบัญชีเพื่อดูรายการเข้าออก และเช็กยอดกับแอปธนาคาร">Tap an account to see each entry.</p>
   </section>
 
   <section class="screen" id="s-acct" hidden>
