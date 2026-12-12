@@ -687,6 +687,7 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
 
 /* history: search + filter on one row, filter panel, two-line rows */
 .chip.del{color:var(--debit)}.linkbtn.pdel{min-height:44px;padding:0 6px;font-size:13px;color:var(--ink-2)}
+.have{background:var(--surface);border-radius:16px;padding:14px 16px;margin:0 0 4px}.have small{display:block;font-size:13px;color:var(--ink-3)}.have b{display:block;font-size:28px;font-weight:700;letter-spacing:-.3px;margin:2px 0}.have span{font-size:13px;color:var(--ink-2)}
 .hqbar{display:flex;gap:8px;align-items:center}.hqbar #hq{flex:1;min-width:0;margin:0}
 .fbtn{position:relative;flex:none;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:15px}
 .fbtn[aria-expanded="true"]{border-color:var(--ink)}
@@ -789,10 +790,11 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
   <!-- WALLET -->
   <section class="screen" id="s-wallet" hidden>
     <div class="top"><div><h1 data-en="Wallet" data-th="กระเป๋า">Wallet</h1><div class="cycle" data-en="Everywhere your money is" data-th="ยอดทุกที่ที่มีเงิน">Everywhere your money is</div></div></div>
+    <div class="have" id="wHave"></div>
     <div class="sec"><h2><span class="h" data-en="Accounts" data-th="บัญชี">Accounts</span><span class="num" id="wAcctSum"></span></h2><div class="ledger" id="wAccts"></div></div>
+    <div class="sec"><h2><span class="h" data-en="MAKE pockets" data-th="กองใน MAKE">MAKE pockets</span><span class="num" id="potSum"></span></h2><div class="ledger" id="pots"></div><button class="btn link" id="toPlan" data-en="Salary plan ›" data-th="แผนเงินเดือน ›">Salary plan ›</button></div>
     <div class="sec" id="wCardSec"><h2><span class="h" data-en="Credit cards" data-th="บัตรเครดิต">Credit cards</span><span class="num neg" id="wCardSum"></span></h2><div class="ledger" id="wCards"></div></div>
     <div class="sec" id="wLoanSec" hidden><h2><span class="h" data-en="Loans" data-th="หนี้ผ่อน">Loans</span><span class="num" id="wLoanSum"></span></h2><div class="ledger" id="wLoans"></div></div>
-    <div class="sec"><h2><span class="h" data-en="MAKE pockets" data-th="กองใน MAKE">MAKE pockets</span><span class="num" id="potSum"></span></h2><div class="ledger" id="pots"></div><button class="btn link" id="toPlan" data-en="Salary plan ›" data-th="แผนเงินเดือน ›">Salary plan ›</button></div>
     <div class="sec" id="pplSec">
       <h2><span class="h" data-en="People" data-th="คนที่ค้างกัน">People</span><span class="num pos" id="pplSum"></span></h2>
       <div class="ledger" id="ppl"></div>

@@ -597,6 +597,13 @@ function wallet() {
   $('wLoans').querySelectorAll('[data-ledger]').forEach(r => r.onclick = () => { const id = r.dataset.ledger; LEDGER_OPEN.has(id) ? LEDGER_OPEN.delete(id) : LEDGER_OPEN.add(id); wallet(); });
   // pockets
   const pots = ST.pots.filter(p => !p.arch);
+  // money you hold now = cash accounts + MAKE pockets (not investments, not what people owe you); the card bill is shown under it, not taken off
+  { const cash = accts.filter(k => !(ST.accounts.find(a => a.k === k) || {}).inv), hasInv = cash.length < accts.length;
+    const have = cash.reduce((s, k) => s + (b[k] || 0), 0) + pots.reduce((s, p) => s + (b['pot:' + p.id] || 0), 0);
+    const owe = liveCards().reduce((s, k) => s + Math.max(0, b[k] || 0), 0);
+    $('wHave').innerHTML = `<small>${tl('Money you have now (incl. money set aside)', 'เงินที่มีตอนนี้ (รวมเงินที่กันไว้)')}</small><b class="num">฿${fm(have)}</b>`
+      + (owe ? `<span>${tl('After the card bill', 'หลังจ่ายบิลบัตร')} <b class="num" style="display:inline;font-size:13px">฿${fm(have - owe)}</b></span>` : '')
+      + `<span style="display:block;margin-top:4px;color:var(--ink-3)">${tl('Not counted: money owed to you, refunds', 'ไม่นับ: เงินที่คนค้างคุณ เงินรอคืน')}${hasInv ? tl(', investments', ' และเงินลงทุน') : ''}</span>`; }
   $('potSum').textContent = fmS(pots.reduce((s, p) => s + (b['pot:' + p.id] || 0), 0));
   $('pots').innerHTML = pots.map(p => { const have = b['pot:' + p.id] || 0;
     const [h0, f0] = potRef(p, have), x = C.potPlan(p, h0, f0), late = x.status === 'late';
@@ -1629,7 +1636,7 @@ function renderSet() {
       c.arch = !c.arch; persist(); toast(c.arch ? tl(`Hid ${cn(c.id)}. Past entries keep it.`, `ซ่อน ${cn(c.id)} แล้ว รายการเก่ายังอยู่`) : tl(`${cn(c.id)} is back`, `แสดง ${cn(c.id)} แล้ว`)); renderSet(); }); }
   { const bal = C.balances(ST), list = [...new Set([...friendList(), ...Object.keys(bal).filter(k => C.isPerson(k) && bal[k]).map(k => k.slice(7)), ...Object.keys(ST.refunds || {})])];
     $('pplEd').innerHTML = list.length ? list.map((p, i) => { const v = bal['person:' + p] || 0;
-      return `<div class="ed"><input class="name" id="pn${i}" value="${esc(p)}" aria-label="${esc(p)}"><button class="act" id="prf${i}" aria-pressed="${isRefund(p)}">${isRefund(p) ? tl('Refund ✓', 'เงินรอคืน ✓') : tl('Is a refund?', 'เป็นเงินรอคืน?')}</button><span class="hint" style="font-size:13px">${v > 0 ? tl('owes you', 'ค้างคุณ') + ' ' + fm0(v) : v < 0 ? tl('you owe', 'คุณค้าง') + ' ' + fm0(-v) : tl('settled', 'ไม่มียอดค้าง')}</span>${v ? '' : `<button class="act" id="pd${i}">${tl('Remove', 'ลบ')}</button>`}</div>`; }).join('')
+      return `<div class="ed"><input class="name" id="pn${i}" value="${esc(p)}" aria-label="${esc(p)}"><button class="act" id="prf${i}" aria-pressed="${isRefund(p)}">${isRefund(p) ? tl('Refund ✓', 'เงินรอคืน ✓') : tl('Is a refund?', 'เป็นเงินรอคืน?')}</button><span class="hint" style="font-size:13px">${v > 0 ? (isRefund(p) ? tl('waiting', 'รอคืน') : tl('owes you', 'ค้างคุณ')) + ' ' + fm0(v) : v < 0 ? tl('you owe', 'คุณค้าง') + ' ' + fm0(-v) : tl('settled', 'ไม่มียอดค้าง')}</span>${v ? '' : `<button class="act" id="pd${i}">${tl('Remove', 'ลบ')}</button>`}</div>`; }).join('')
       : `<p class="hint">${tl('Friends appear here once you split a bill with them.', 'ชื่อเพื่อนจะขึ้นที่นี่เมื่อหารรายการกับเขา')}</p>`;
     list.forEach((p, i) => { $('pn' + i).onchange = ev => { const n = ev.target.value.trim();
         if (!n) { ev.target.value = p; return; }
