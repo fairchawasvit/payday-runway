@@ -678,6 +678,8 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .loan[data-ledger]{cursor:pointer}.ledhint{display:block;grid-column:1/-1;margin-top:6px;font-size:13px;color:var(--accent-ink)}.ledg{grid-column:1/-1;margin-top:8px;border-top:1px solid var(--line)}.ledg .lr{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--line)}.ledg .lr b{font-weight:600;text-align:right}.ledg .pos{color:var(--credit)}.ledg .neg{color:var(--debit)}.padsheet .padsave{width:100%;margin-top:8px;min-height:52px}.padsheet .padok.ghost{background:transparent;color:var(--ink-2);min-height:40px}
 .padsheet .padsave[hidden]{display:none}
 #s-add.padon{padding-bottom:340px}
+/* while the keypad is up its own Save copy is the one Save button; the form one would be a duplicate */
+#s-add.padon #qSave{visibility:hidden}
 .qamt,.amtwrap{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.padsheet{transition:none}}
 :root[data-theme="dark"] .runway{box-shadow:var(--shadow),inset 0 0 0 1px rgba(255,255,255,.12)}
@@ -902,13 +904,6 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
     <div class="group" id="gPotPay" hidden><span data-en="Is this money from a pocket?" data-th="เงินนี้มาจากกองไหม?">Is this money from a pocket?</span><div class="chips" id="potPayChips"></div><p class="hint" id="potPayHint" hidden></p></div>
     <div class="group" id="gPot" hidden><span data-en="Which pocket (balance shown)" data-th="กองไหน (ยอดคงเหลือ)">Which pocket</span><div class="chips" id="potChips"></div></div>
     <div class="group" id="gCat"><span data-en="Category" data-th="หมวด">Category</span><div class="chips" id="cats"></div></div>
-    <details class="more" id="moreBox"><summary><span data-en="More details" data-th="รายละเอียดเพิ่มเติม">More details</span> <small id="moreHint" data-en="place · friends · note" data-th="ร้าน · ออกให้เพื่อน · โน้ต">place · friends · note</small></summary>
-    <div class="group" id="gPlace"><span data-en="Place" data-th="ร้าน">Place</span>
-      <input class="note" id="place" autocomplete="off" data-ph-en="7-Eleven, Lotus…" data-ph-th="7-Eleven, Lotus…" placeholder="7-Eleven, Lotus…">
-      <div class="chips" id="placeChips"></div></div>
-    <div class="group" id="gSplit"><span data-en="Paid for friends too?" data-th="ออกให้เพื่อนด้วยไหม?">Paid for friends too?</span><div class="chips" id="people"></div>
-      <div class="addrow"><input id="newFriend" autocomplete="off" data-ph-en="New name" data-ph-th="ชื่อใหม่" placeholder="New name" aria-label="New name"><button type="button" id="addFriend" data-en="Add" data-th="เพิ่ม">Add</button></div>
-      <div class="ledger" id="shares" hidden></div></div>
     <div class="group" id="gTo" hidden><span data-en="Received into" data-th="เข้าบัญชี">Received into</span><div class="chips" id="incTo"></div></div>
     <div class="group" id="gInc" hidden><span data-en="Kind" data-th="ประเภท">Kind</span><div class="chips" id="incCats"></div></div>
     <label class="switch" id="hoursRow" hidden><span id="hoursLbl">Hours</span><input class="field" id="hours" type="number" inputmode="decimal" step="0.5" min="0"></label>
@@ -916,6 +911,13 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <label class="switch"><span data-en="From" data-th="จาก">From</span><select id="tFrom" class="sel"></select></label>
       <label class="switch"><span data-en="To" data-th="ไป">To</span><select id="tTo" class="sel"></select></label>
     </div>
+    <details class="more" id="moreBox"><summary><span data-en="More details" data-th="รายละเอียดเพิ่มเติม">More details</span> <small id="moreHint" data-en="place · friends · note" data-th="ร้าน · ออกให้เพื่อน · โน้ต">place · friends · note</small></summary>
+    <div class="group" id="gPlace"><span data-en="Place" data-th="ร้าน">Place</span>
+      <input class="note" id="place" autocomplete="off" data-ph-en="7-Eleven, Lotus…" data-ph-th="7-Eleven, Lotus…" placeholder="7-Eleven, Lotus…">
+      <div class="chips" id="placeChips"></div></div>
+    <div class="group" id="gSplit"><span data-en="Paid for friends too?" data-th="ออกให้เพื่อนด้วยไหม?">Paid for friends too?</span><div class="chips" id="people"></div>
+      <div class="addrow"><input id="newFriend" autocomplete="off" data-ph-en="New name" data-ph-th="ชื่อใหม่" placeholder="New name" aria-label="New name"><button type="button" id="addFriend" data-en="Add" data-th="เพิ่ม">Add</button></div>
+      <div class="ledger" id="shares" hidden></div></div>
     <div class="group" id="gNote"><span data-en="Note" data-th="โน้ต">Note</span><input class="note" id="note" autocomplete="off" data-ph-en="Optional" data-ph-th="ไม่บังคับ" placeholder="Optional"></div>
     </details>
 
