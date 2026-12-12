@@ -584,7 +584,8 @@ html,body{overscroll-behavior-y:none}
 html:has(.qsheet:not([hidden])),html:has(.qsheet:not([hidden])) body{overflow:hidden}
 .qsheet,.qsbox{overscroll-behavior:contain}
 /* iOS home-screen apps leave a gap under a fixed bar when the page is shorter than the screen: keep every page at least a screen tall */
-body{min-height:100vh;min-height:100lvh}
+/* the safe-area padding sits on html, outside body: take it off so html is exactly one screen (it was ~96px taller on iPhone, so the page could be dragged) */
+body{min-height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:calc(100lvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 .screen,#s-add:has(#quick:not([hidden])){min-height:calc(100dvh - 130px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 #quick{flex:1}.qpad{margin-top:auto}
 @media (max-height:720px){.qpad button{min-height:44px}.qcat{min-height:50px}.qv{font-size:36px}#quick{gap:6px}}
