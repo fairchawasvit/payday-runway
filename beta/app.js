@@ -580,7 +580,7 @@ function wallet() {
   $('wAccts').innerHTML = accts.map(k => wr('a:' + k, (ST.accounts.find(a => a.k === k) || {}).inv ? 'i-chart' : 'i-bank', acct(k), [isInvA(k) ? tl('investment · not in totals', 'เงินลงทุน · ไม่นับในยอดรวม') : '', k === ST.salaryTo ? tl('salary in', 'เงินเดือนเข้า') : '', k === ST.spendTo ? tl('spending', 'ใช้จ่ายประจำ') : ''].filter(Boolean).join(' · '), fm(b[k] || 0))).join('');
   const cards = liveCards();
   $('wCardSec').hidden = !cards.length;
-  const owedAll = cards.reduce((s, k) => s + cardOwed(k), 0); $('wCardSum').textContent = '฿' + fm(owedAll); $('wCardSum').classList.toggle('neg', owedAll > 0);
+  const owedAll = cards.reduce((s, k) => s + cardOwed(k), 0); $('wCardSum').innerHTML = owedAll > 0 ? `${tl('owed', 'ค้างจ่าย')} <b class="neg">฿${fm(owedAll)}</b>` : tl('nothing owed', 'ไม่มียอดค้าง'); $('wCardSum').classList.remove('neg');
   $('wCards').innerHTML = cards.map(k => { const sts = C.statements(ST, ST.today, k), billed = sts.filter(s => s.closed && s.remaining > 0), open = sts.filter(s => !s.closed);
     const openAmt = open.reduce((t, s) => t + s.remaining, 0), nx = open[0] || C.cardStatementOf(ST, k, ST.today);
     // the same two numbers the bank's card app shows: the bill to pay, and what is not billed yet
@@ -591,7 +591,7 @@ function wallet() {
   // loans on bills
   const loans = (ST.bills || []).map(bl => ({ bl, x: C.loanStatus(ST, bl, ST.today) })).filter(o => o.x);
   $('wLoanSec').hidden = !loans.length;
-  $('wLoanSum').textContent = '฿' + fm(loans.reduce((s, o) => s + o.x.left, 0));
+  $('wLoanSum').textContent = tl('left ฿', 'เหลือ ฿') + fm(loans.reduce((s, o) => s + o.x.left, 0));
   $('wLoans').innerHTML = loans.map(({ bl, x }) => { const pct = Math.min(100, x.paid / x.total * 100), open = LEDGER_OPEN.has(bl.id);
     const led = open ? `<div class="ledg">${C.billLedger(ST, bl, ST.today).map(r => `<div class="lr"><span>${tl('Cycle', 'รอบ')} ${dl(r.start)} – ${dl(r.end)}</span><b class="${r.paid >= bl.amount ? 'pos' : 'neg'}">${r.paid >= bl.amount ? '✓ ' + fm0(r.paid) + (r.before ? tl(' · before the app', ' · จ่ายก่อนใช้แอป') : ' · ' + r.dates.map(dl).join(', ')) : r.paid ? tl(`part ฿${fm0(r.paid)} of ${fm0(bl.amount)}`, `จ่ายบางส่วน ฿${fm0(r.paid)} จาก ${fm0(bl.amount)}`) : tl('✗ not paid yet', '✗ ยังไม่จ่าย')}</b></div>`).join('')}</div>` : '';
     return `<div class="loan" role="button" tabindex="0" data-ledger="${esc(bl.id)}" aria-expanded="${open}"><span class="k">${esc(billName(bl))}<small>${x.left ? tl(`฿${fm0(x.perPay)} per payment · paid ${Math.min(x.nPaid, x.nTotal)} of ${x.nTotal}`, `งวดละ ฿${fm0(x.perPay)} · จ่ายแล้ว ${Math.min(x.nPaid, x.nTotal)} จาก ${x.nTotal} งวด`) : tl('Paid off. You can remove this bill in Settings.', 'ผ่อนครบแล้ว ลบบิลนี้ได้ในตั้งค่า')}</small></span>
@@ -615,12 +615,13 @@ function wallet() {
   $('pots').querySelectorAll('.pk[data-pot]').forEach(r => r.onclick = () => { POT_OPEN = POT_OPEN === r.dataset.pot ? null : r.dataset.pot; wallet(); });
   // people
   const ppl = Object.entries(r.people).filter(([k, v]) => v !== 0 && !isRefund(k)).sort((a, z) => z[1] - a[1]), rfs = Object.entries(r.people).filter(([k, v]) => v > 0 && isRefund(k));
-  $('rfSec').hidden = !rfs.length; $('rfSum').textContent = rfs.length ? '+฿' + fm(rfs.reduce((t, [, v]) => t + v, 0)) : '';
+  $('rfSec').hidden = !rfs.length; $('rfSum').textContent = rfs.length ? tl('waiting ฿', 'รอคืน ฿') + fm(rfs.reduce((t, [, v]) => t + v, 0)) : '';
   $('rfList').innerHTML = rfs.map(([k, v]) => `<div class="prow"><div class="pl"><b>${esc(person(k))}</b><small>${tl('waiting', 'รอคืน')} <span class="num">฿${fm(v)}</span> ${tl('into', 'เข้า')} ${esc(acct(refundTarget(k)))}</small></div><button class="act" data-rf="${esc(k)}">${tl('Came back', 'คืนแล้ว')}</button></div>`).join('');
   $('rfList').querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { F = refundPrefill(b.dataset.rf, r.people[b.dataset.rf]); go('add'); });
   $('pplSec').hidden = !ppl.length;
-  { const t = ppl.reduce((s, [, v]) => s + (v > 0 ? v : 0), 0); $('pplSum').textContent = t ? `+฿${fm(t)}` : ''; }
-  $('ppl').innerHTML = ppl.map(([k, v]) => `<div class="prow"><div class="pl"><b>${esc(person(k))}</b><small>${v > 0 ? tl('owes you', 'ค้างคุณ') : tl('you owe', 'คุณค้าง')} <span class="num">฿${fm(Math.abs(v))}</span></small></div>
+  { const t = ppl.reduce((s, [, v]) => s + (v > 0 ? v : 0), 0); const o = ppl.reduce((s, [, v]) => s + (v < 0 ? -v : 0), 0);
+    $('pplSum').innerHTML = [t ? tl(`owed to you ฿${fm(t)}`, `ค้างคุณ ฿${fm(t)}`) : '', o ? `${tl('you owe', 'คุณค้าง')} <b class="neg">฿${fm(o)}</b>` : ''].filter(Boolean).join(' · '); }
+  $('ppl').innerHTML = ppl.map(([k, v]) => `<div class="prow"><div class="pl"><b>${esc(person(k))}</b><small>${v > 0 ? tl('owes you', 'ค้างคุณ') : tl('you owe', 'คุณค้าง')} <span class="num${v < 0 ? ' neg' : ''}">฿${fm(Math.abs(v))}</span></small></div>
     ${v > 0 ? `<button class="act" data-settle="${esc(k)}">${tl('Settle up', 'ปิดยอด')}</button>` : ''}<button class="act" data-p="${esc(k)}" data-dir="${v > 0 ? 'in' : 'out'}">${v > 0 ? tl('Received', 'ได้รับเงิน') : tl('Paid', 'จ่ายแล้ว')}</button></div>`).join('');
   $('ppl').querySelectorAll('[data-settle]').forEach(b => b.onclick = () => openSettle(b.dataset.settle));
   $('ppl').querySelectorAll('[data-p]').forEach(btn => btn.onclick = () => {
@@ -633,7 +634,7 @@ function wallet() {
   const due7 = C.addDays(ST.today, 7), cardAct = cards.some(k => C.statements(ST, ST.today, k).some(s => s.closed && s.remaining > 0 && s.due <= due7));
   const act = { wPotSec: false, wCardSec: cardAct, pplSec: ppl.some(([, v]) => v > 0), wLoanSec: false, rfSec: false };
   for (const id in act) { const sec = $(id), h = sec.querySelector('h2'), shut = !act[id] && WSHUT.includes(id);
-    sec.classList.add('foldw'); sec.classList.toggle('shut', shut); h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', String(!shut)); h.classList.toggle('actdot', act[id]);
+    sec.classList.add('foldw'); sec.classList.toggle('shut', shut); h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', String(!shut)); h.classList.toggle('actdot', act[id] && id !== 'wCardSec');
     h.onclick = ev => { if (ev.target.closest('button')) return; if (act[id]) return toast(tl('Stays open: something here needs you', 'เปิดไว้เพราะมีเรื่องต้องจัดการ')); WSHUT = WSHUT.includes(id) ? WSHUT.filter(x => x !== id) : [...WSHUT, id]; try { localStorage.setItem('wshut', JSON.stringify(WSHUT)); } catch (e) {} wallet(); }; }
   // check against the bank app
 }

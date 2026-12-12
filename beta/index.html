@@ -693,7 +693,15 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
 .actdot .h::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--debit);margin-left:6px;vertical-align:middle}
 /* wallet headers: name left, amount always on the right edge, chevron after it */
 #s-wallet .sec h2{gap:8px}#s-wallet .sec h2 > .num{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
-#s-wallet .num{font-variant-numeric:tabular-nums}
+#s-wallet .num{font-variant-numeric:tabular-nums}#s-wallet .sec h2 > .num.neg{color:var(--debit)}#s-wallet .sec h2 > .num b{font-weight:inherit}#s-wallet .sec h2 > .num b.neg{color:var(--debit)}
+#s-wallet .sec h2 > .num{max-width:62%;text-align:right;white-space:normal}
+#s-wallet .wrow .chev{width:12px;flex:none;text-align:center}
+/* headers line up with the rows inside the cards: same inner edge, same 12px gap before the chevron slot */
+#s-wallet > .sec > h2{padding-right:14px}#s-wallet .sec h2::after{margin-left:4px!important}#s-wallet .foldw>h2::after{margin:0 2.5px 0 6.5px!important}
+#s-wallet .sec h2 .qbtn{width:34px;height:44px;padding:11px 6px;margin:-12px 0 -12px 0}
+#s-wallet .wrow .k,#s-wallet .prow .pl b,#s-wallet .pk > span:first-child{font-weight:700}#s-wallet .wrow .k small,#s-wallet .prow .pl small{font-weight:400}
+#s-wallet > .sec{margin-top:0}#s-wallet > .sec > h2{margin-bottom:8px}#s-wallet > .sec.shut > h2{margin-bottom:0}
+#pplSec .hint{font-size:12px;color:var(--ink-2)}#pplSec .hint b,.nw{white-space:nowrap}
 #s-wallet .sec h2::after{content:"";display:inline-block;width:12px;margin-left:0;text-align:center;flex:none}
 #s-wallet .foldw>h2::after{content:"";width:7px;height:7px;margin:0 2.5px;border-right:1.5px solid var(--ink-3);border-bottom:1.5px solid var(--ink-3);transform:translateY(-2px) rotate(45deg);transition:transform .18s ease-out}#s-wallet .foldw.shut>h2::after{content:"";transform:rotate(-45deg)}
 .hqbar{display:flex;gap:8px;align-items:center}.hqbar #hq{flex:1;min-width:0;margin:0}
@@ -806,7 +814,7 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
     <div class="sec" id="pplSec">
       <h2><span class="h" data-en="People" data-th="คนที่ค้างกัน">People</span><span class="num pos" id="pplSum"></span></h2>
       <div class="ledger" id="ppl"></div>
-      <p class="hint" data-en="Money friends owe you is not counted as safe to spend until it arrives. Tap Received, then change the amount if they paid part of it." data-th="เงินที่เพื่อนค้างยังไม่นับเป็นเงินใช้ได้จนกว่าจะได้รับจริง · กด ได้รับ แล้วแก้ยอดได้ถ้าคืนไม่ครบ">Money friends owe you is not counted until it arrives.</p>
+      <p class="hint" data-en="Money friends owe you is not counted as safe to spend until it arrives." data-th="เงินที่เพื่อนค้าง ยังไม่นับเป็นเงินใช้ได้จนกว่าจะได้รับจริง">Money friends owe you is not counted until it arrives.</p>
     </div>
     <div class="sec" id="rfSec" hidden><h2><span class="h" data-en="Refunds pending" data-th="เงินรอคืน">Refunds pending</span><span class="num pos" id="rfSum"></span></h2><div class="ledger" id="rfList"></div></div>
   </section>
