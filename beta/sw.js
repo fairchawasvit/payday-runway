@@ -1,9 +1,10 @@
 /* Offline support. Bump VERSION on every release so phones pick up the new files. */
-const VERSION = 'beta-runway-70';
+const VERSION = 'beta-runway-71';
 const FILES = ['./', 'index.html', 'core.js', 'store.js', 'help.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)));
+  // cache: 'reload' skips the browser's own HTTP cache (GitHub Pages keeps files 10 min), so a new version never stores old files
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && !k.startsWith('beta-')).map(k => caches.delete(k)))).then(() => self.clients.claim()));
