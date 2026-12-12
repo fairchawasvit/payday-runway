@@ -1070,19 +1070,21 @@ $('qSheet').onclick = ev => { if (ev.target === $('qSheet')) closeSheet(); };
 const LEDGER_OPEN = new Set();
 let PAD = true, padF = null; // keypad sheet open?
 let PADFRESH = false; // a kept or prefilled amount: the first digit typed replaces it
-function setPad(open) { if (open && F.type === 'transfer' && F.tTo === MK) return; const y = window.scrollY; PAD = open; renderAdd(); if (open) { const back = () => { if (window.scrollY !== y) window.scrollTo(0, y); }; requestAnimationFrame(back); setTimeout(back, 60); } }
+function setPad(open) { if (open && F.type === 'transfer' && F.tTo === MK) return; PAD = open; renderAdd(); }
+// the keypad is built once and kept: rebuilding it on every key destroyed the button under the finger and made iPhone Safari scroll the page
 function drawPad(el, after) {
+  el._after = after;
+  if (el.dataset.lang === L) return;
+  el.dataset.lang = L;
   el.innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map(k => `<button type="button" class="${k === 'del' ? 'fn' : ''}" data-k="${k}" aria-label="${k === 'del' ? tl('Delete', 'ลบ') : k}">${k === 'del' ? '<svg class="i" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6"/></svg>' : k}</button>`).join('');
-  el.querySelectorAll('button').forEach(b => b.onclick = () => {
+  el.onclick = ev => { const b = ev.target.closest('button[data-k]'); if (!b) return;
     let v = F.amount || ''; const k = b.dataset.k;
     if (PADFRESH && k !== 'del') v = ''; PADFRESH = false;
     if (k === 'del') v = v.slice(0, -1);
     else if (k === '.') { if (!v.includes('.')) v = (v || '0') + '.'; }
     else { if (v.includes('.') && v.split('.')[1].length >= 2) return; if (v.replace('.', '').length >= 9) return; v = v === '0' ? k : v + k; }
-    // the pad is redrawn on every key; iPhone Safari scrolls the page when the tapped button is replaced, so put the page back where it was
-    const y = window.scrollY; F.amount = v; F.confirmed = false; after();
-    const back = () => { if (window.scrollY !== y) window.scrollTo(0, y); }; back(); requestAnimationFrame(back); setTimeout(back, 60);
-  });
+    F.amount = v; F.confirmed = false; el._after();
+  };
 }
 function renderQuick() {
   if (F.type !== 'expense') return renderQuickIO();
