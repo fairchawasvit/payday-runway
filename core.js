@@ -189,6 +189,8 @@
       if (!String(e.name || '').trim()) err('name', 'Enter what you bought');
       else { const h = holdings(state, e.acct, { exclude: editingId }); if (e.amount > h.cash) warn('cash', `More than the cash in this account (${baht(Math.max(0, h.cash))})`); }
     }
+    if (e.type === 'expense' && e.settle && isPerson(e.from) && (before[e.from] || 0) - e.amount < 0)
+      err('repay', `${e.from.slice(7)} only owes you ${baht(Math.max(0, before[e.from] || 0))}`);
     if (e.type === 'income' && !known(e.to)) err('to', 'Choose where the money went');
     if (e.type === 'transfer') {
       if (!known(e.from) || isCard(e.from)) err('from', 'Choose where the money came from');
@@ -401,7 +403,7 @@
     for (const e of [...state.entries].sort((a, b) => a.date.localeCompare(b.date))) {
       if (e.type === 'expense') {
         for (const s of e.shares || []) if (s.p === name) rows.push({ date: e.date, delta: s.amount, kind: 'owes', entry: e.id });
-        if (e.from === acct) rows.push({ date: e.date, delta: -e.amount, kind: 'you-owe', entry: e.id });
+        if (e.from === acct) rows.push({ date: e.date, delta: -e.amount, kind: e.settle ? 'settled' : 'you-owe', entry: e.id });
       } else if (e.type === 'income' && e.to === acct) rows.push({ date: e.date, delta: e.amount, kind: 'owes', entry: e.id });
       else if (e.type === 'transfer' && e.from === acct) rows.push({ date: e.date, delta: -e.amount, kind: 'paid-you', entry: e.id });
       else if (e.type === 'transfer' && e.to === acct) rows.push({ date: e.date, delta: e.amount, kind: 'you-paid', entry: e.id });
@@ -418,7 +420,7 @@
       const h = personHistory(state, s.p);
       // FIFO: repayments pay off the oldest debts first
       const debts = h.rows.filter(r => r.delta > 0).map(r => ({ ...r, left: r.delta, paidOn: null }));
-      const pays = h.rows.filter(r => r.delta < 0 && r.kind === 'paid-you');
+      const pays = h.rows.filter(r => r.delta < 0 && (r.kind === 'paid-you' || r.kind === 'settled'));
       // opening debt is oldest
       const queue = [{ left: Math.max(0, h.opening), opening: true }, ...debts];
       for (const p of pays) {
@@ -498,6 +500,12 @@
     }
     return by;
   }
+  // budget for a run of cycles: each cycle's own plan (overrides included, bills taken out), summed, never base x n
+  function periodBudget(state, starts) {
+    const byCat = {}; let total = 0;
+    for (const s of starts) { const p = planFor(state, s); for (const id in p.cats) { byCat[id] = (byCat[id] || 0) + p.cats[id]; total += p.cats[id]; } }
+    return { byCat, total };
+  }
   function cycleStatus(state, asOf) {
     const cycle = cycleOf(asOf, state.payday), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
     const plan = planFor(state, cycle.start), by = catSpend(state, cycle.start, cycle.end);
@@ -546,7 +554,7 @@
     return { amount, fromCats, gap: amount - fromCats, from };
   }
 
-  root.LedgerCore = { billLedger, holdings, invested, potBack, salaryProgress, sweep, cycleStatus, planFor, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
+  root.LedgerCore = { billLedger, holdings, invested, potBack, salaryProgress, sweep, cycleStatus, planFor, catSpend, periodBudget, extraIncome, leftToAssign, changePayday, potPlan, addMonths, toSatang, baht, isDate, addDays, daysBetween, cycleOf, statementOf, cardStatementOf, changeCardDates, cardList, billStatus, loanStatus, cardOpening, setCardOpening, cardStart,
     balances, validate, statements, spending, safeToSpend,
     personHistory, shareStatus, myShare, sharesTotal, isPot, isPerson, isAsset, isAcct, isCard, isLiquid, isInvest, isSpendable, ASSETS, LIQUID };
   if (typeof module !== 'undefined') module.exports = root.LedgerCore;

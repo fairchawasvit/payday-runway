@@ -764,5 +764,38 @@ t('plan counts a bill once even when its category also has a budget', () => {
   const p = C.planFor(s, '2026-10-28');
   assert.equal(p.bills, B(600)); assert.equal(p.cats.net, B(200)); assert.equal(p.cats.food, B(3000));
 });
+t('period budget uses each cycle own plan, not base x n', () => {
+  const s = { ...base(), salary: B(30000), cats: [{ id: 'food', b: B(3300) }, { id: 'net', b: B(800) }, { id: 'old', b: B(500), arch: true }, { id: 'gift', b: 0 }],
+    bills: [{ id: 'b1', cat: 'net', amount: B(600), from: 'SCB' }], cyclePlans: { '2026-10-28': { cats: { food: B(3770), gift: B(200) } } } };
+  const one = C.periodBudget(s, ['2026-10-28']);
+  assert.equal(one.byCat.food, B(3770)); assert.equal(one.byCat.net, B(200)); assert.equal(one.byCat.gift, B(200)); assert.ok(!('old' in one.byCat));
+  assert.equal(one.total, B(4170));
+  const two = C.periodBudget(s, ['2026-09-28', '2026-10-28']);
+  assert.equal(two.byCat.food, B(3300 + 3770)); assert.equal(two.total, B(3300 + 200 + 0) + B(4170));
+});
+t('period budget for one cycle equals Home category budgets', () => {
+  const s = { ...base(), salary: B(30000), cats: [{ id: 'food', b: B(3300) }], cyclePlans: { '2026-10-28': { cats: { food: B(3770) } } } };
+  const cs = C.cycleStatus(s, '2026-11-02');
+  assert.equal(C.periodBudget(s, [cs.cycle ? cs.cycle.start : '2026-10-28']).total, cs.cats.reduce((a, c) => a + c.budget, 0));
+});
+t('category spend leaves out bill payments', () => {
+  const s = { ...base(), cats: [{ id: 'net', b: B(800) }], entries: [{ id: 1, type: 'expense', date: '2026-10-29', amount: B(600), from: 'SCB', cat: 'net', bill: 'b1' }, { id: 2, type: 'expense', date: '2026-10-30', amount: B(50), from: 'SCB', cat: 'net' }] };
+  assert.equal(C.catSpend(s, '2026-10-28', '2026-11-27').net, B(50));
+});
+t('settling a friend debt with what they paid for you and a treat zeroes it, accounts untouched', () => {
+  const s = { ...base(), cats: [{ id: 'food', b: B(3000) }, { id: 'travel', b: B(8000) }], entries: [
+    { id: 1, type: 'expense', date: '2026-10-29', amount: B(1282), from: 'SCB', cat: 'food', shares: [{ p: 'Ta', amount: B(641) }] },
+    { id: 2, type: 'transfer', date: '2026-10-30', amount: B(300), from: 'person:Ta', to: 'SCB' }] };
+  const scb0 = C.balances(s).SCB;
+  const dep = { id: 3, type: 'expense', date: '2026-10-31', amount: B(300), from: 'person:Ta', cat: 'travel', note: 'deposit', settle: true };
+  const treat = { id: 4, type: 'expense', date: '2026-10-31', amount: B(41), from: 'person:Ta', cat: 'food', settle: true };
+  assert.deepEqual(C.validate(s, dep).errors, []);
+  s.entries.push(dep); assert.deepEqual(C.validate(s, treat).errors, []); s.entries.push(treat);
+  const b = C.balances(s); assert.equal(b['person:Ta'] || 0, 0); assert.equal(b.SCB, scb0);
+  const by = C.catSpend(s, '2026-10-28', '2026-11-27'); assert.equal(by.travel, B(300)); assert.equal(by.food, B(641 + 41));
+  assert.ok(C.shareStatus(s, 1).every(x => x.left === 0));
+  assert.ok(C.validate(s, { ...treat, amount: B(1) }, { editingId: 4 }).ok);
+  assert.ok(!C.validate(s, { ...treat, amount: B(100) }, { editingId: 4 }).ok);
+});
 console.log(`${n - failed}/${n} passed`);
 process.exit(failed ? 1 : 0);
