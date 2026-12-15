@@ -1072,8 +1072,20 @@ let PAD = true, padF = null; // keypad sheet open?
 let PADFRESH = false; // a kept or prefilled amount: the first digit typed replaces it
 function setPad(open) { if (open && F.type === 'transfer' && F.tTo === MK) return; PAD = open; renderAdd(); }
 // the keypad is built once and kept: rebuilding it on every key destroyed the button under the finger and made iPhone Safari scroll the page
+// while the keypad is open, add only as much room under the page as the keypad really covers (was a fixed 340px, which made the page draggable for nothing)
+function fitPad() {
+  const sa = $('s-add'); sa.style.setProperty('--padb', '0px');
+  if (!sa.classList.contains('padon')) return;
+  const sh = !$('fSheetPad').hidden && !$('fSheetPad').classList.contains('off') ? $('fSheetPad') : $('qSheetPad');
+  const last = [$('qSave'), $('save')].find(b => b.offsetParent); if (!last) return;
+  // the page must scroll far enough to lift Save above the keypad; add only what the page can't already scroll
+  const need = last.getBoundingClientRect().bottom + window.scrollY - (window.innerHeight - sh.offsetHeight) + 12;
+  const canScroll = document.documentElement.scrollHeight - window.innerHeight;
+  sa.style.setProperty('--padb', Math.max(0, Math.ceil(need - canScroll)) + 'px');
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', () => requestAnimationFrame(fitPad));
 function drawPad(el, after) {
-  el._after = after;
+  el._after = after; fitPad();
   if (el.dataset.lang === L) return;
   el.dataset.lang = L;
   el.innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map(k => `<button type="button" class="${k === 'del' ? 'fn' : ''}" data-k="${k}" aria-label="${k === 'del' ? tl('Delete', 'ลบ') : k}">${k === 'del' ? '<svg class="i" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6"/></svg>' : k}</button>`).join('');
