@@ -584,7 +584,8 @@ html,body{overscroll-behavior-y:none}
 html:has(.qsheet:not([hidden])),html:has(.qsheet:not([hidden])) body{overflow:hidden}
 .qsheet,.qsbox{overscroll-behavior:contain}
 /* iOS home-screen apps leave a gap under a fixed bar when the page is shorter than the screen: keep every page at least a screen tall */
-body{min-height:100vh;min-height:100lvh}
+/* the safe-area padding sits on html, outside body: take it off so html is exactly one screen (it was ~96px taller on iPhone, so the page could be dragged) */
+body{min-height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:calc(100lvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 .screen,#s-add:has(#quick:not([hidden])){min-height:calc(100dvh - 130px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 #quick{flex:1}.qpad{margin-top:auto}
 @media (max-height:720px){.qpad button{min-height:44px}.qcat{min-height:50px}.qv{font-size:36px}#quick{gap:6px}}
@@ -675,9 +676,9 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .ovfold>summary{display:flex;justify-content:space-between;gap:10px;align-items:center;list-style:none;cursor:pointer;padding:12px 14px;background:var(--surface);border-radius:16px;min-height:48px;font-weight:600}.ovfold>summary::-webkit-details-marker{display:none}.ovfold>summary .num{font-weight:500;color:var(--ink-2);font-size:14px;white-space:nowrap}.ovfold>summary{flex-wrap:wrap}.ovfold .ovt{flex:1;min-width:0}.ovfold .ovt small{display:block;font-size:12px;color:var(--ink-3);font-weight:400}.ovfold>summary::after{content:"›";color:var(--ink-3)}.ovfold[open]>summary::after{content:"⌄"}.ovfold[open]>summary{border-radius:16px 16px 0 0}
 .zfold>summary{padding:12px 0;color:var(--ink-2);font-size:14px;cursor:pointer;min-height:44px}
 .field.bad,input.bad{border-color:var(--debit)!important;outline:1px solid var(--debit)}.ferr{flex-basis:100%;color:var(--debit);font-size:13px;margin:4px 0 6px}
-.loan[data-ledger]{cursor:pointer}.ledhint{display:block;grid-column:1/-1;margin-top:6px;font-size:13px;color:var(--accent-ink)}.ledg{grid-column:1/-1;margin-top:8px;border-top:1px solid var(--line)}.ledg .lr{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--line)}.ledg .lr b{font-weight:600;text-align:right}.ledg .pos{color:var(--credit)}.ledg .neg{color:var(--debit)}.padsheet .padsave{width:100%;margin-top:8px;min-height:52px}.padsheet .padok.ghost{background:transparent;color:var(--ink-2);min-height:40px}
-.padsheet .padsave[hidden]{display:none}
-#s-add.padon{padding-bottom:340px}
+.loan[data-ledger]{cursor:pointer}.ledhint{display:block;grid-column:1/-1;margin-top:6px;font-size:13px;color:var(--accent-ink)}.ledg{grid-column:1/-1;margin-top:8px;border-top:1px solid var(--line)}.ledg .lr{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid var(--line)}.ledg .lr b{font-weight:600;text-align:right}.ledg .pos{color:var(--credit)}.ledg .neg{color:var(--debit)}.padsheet .padok.ghost{background:transparent;color:var(--ink-2);min-height:40px}
+.qpad button{touch-action:manipulation}
+#s-add.padon{margin-bottom:var(--padb,0px)}
 .qamt,.amtwrap{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.padsheet{transition:none}}
 :root[data-theme="dark"] .runway{box-shadow:var(--shadow),inset 0 0 0 1px rgba(255,255,255,.12)}
@@ -886,13 +887,13 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <div class="qmeta"><button type="button" id="qFrom"></button><button type="button" id="qTo" hidden></button><button type="button" id="qDate"></button><button type="button" id="qMore"></button><button type="button" id="qPotPay" hidden></button></div>
       <p class="qhint" id="qHint"></p>
       <div class="qcats" id="qCats"></div>
-      <div class="padsheet" id="qSheetPad"><div class="qpad" id="qPad"></div><button type="button" class="btn padok" data-en="Done" data-th="เสร็จ">Done</button></div>
+      <div class="padsheet" id="qSheetPad"><div class="qpad" id="qPad"></div><button type="button" class="btn padok ghost" data-en="Done" data-th="เสร็จ">Done</button></div>
       <button type="button" class="btn" id="qSave" disabled>Save</button>
     </div>
     <div id="full">
     <div class="amtwrap"><span>฿</span><input class="amount" id="amt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" aria-label="Amount"></div>
     <p class="after" id="afterLbl"></p>
-    <div class="padsheet" id="fSheetPad" hidden><div class="qpad" id="fPad"></div><button type="button" class="btn padok" data-en="Done" data-th="เสร็จ">Done</button></div>
+    <div class="padsheet" id="fSheetPad" hidden><div class="qpad" id="fPad"></div><button type="button" class="btn padok ghost" data-en="Done" data-th="เสร็จ">Done</button></div>
     <label class="switch"><span data-en="Date" data-th="วันที่">Date</span><input type="date" id="date"></label>
     <label class="switch" id="preRow" hidden><span><span data-en="Paid before I started the app today" data-th="จ่ายไปก่อนเริ่มใช้แอปวันนี้">Paid before I started the app today</span><br><small style="color:var(--ink-3);font-size:13px" data-en="Already in the balances you entered" data-th="ยอดที่กรอกตอนเริ่มหักไปแล้ว">Already in the balances you entered</small></span><input type="checkbox" id="pre"></label>
     <label class="switch" id="offRow" hidden><span><span data-en="Paid outside the app (do not deduct)" data-th="จ่ายนอกแอป (ไม่หักเงินในบัญชี)">Paid outside the app</span><br><small style="color:var(--ink-3);font-size:13px" data-en="Turn off to take it out of the account" data-th="ปิดเพื่อหักเงินออกจากบัญชีจริง">Turn off to deduct</small></span><input type="checkbox" id="offT"></label>
@@ -902,13 +903,6 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
     <div class="group" id="gPotPay" hidden><span data-en="Is this money from a pocket?" data-th="เงินนี้มาจากกองไหม?">Is this money from a pocket?</span><div class="chips" id="potPayChips"></div><p class="hint" id="potPayHint" hidden></p></div>
     <div class="group" id="gPot" hidden><span data-en="Which pocket (balance shown)" data-th="กองไหน (ยอดคงเหลือ)">Which pocket</span><div class="chips" id="potChips"></div></div>
     <div class="group" id="gCat"><span data-en="Category" data-th="หมวด">Category</span><div class="chips" id="cats"></div></div>
-    <details class="more" id="moreBox"><summary><span data-en="More details" data-th="รายละเอียดเพิ่มเติม">More details</span> <small id="moreHint" data-en="place · friends · note" data-th="ร้าน · ออกให้เพื่อน · โน้ต">place · friends · note</small></summary>
-    <div class="group" id="gPlace"><span data-en="Place" data-th="ร้าน">Place</span>
-      <input class="note" id="place" autocomplete="off" data-ph-en="7-Eleven, Lotus…" data-ph-th="7-Eleven, Lotus…" placeholder="7-Eleven, Lotus…">
-      <div class="chips" id="placeChips"></div></div>
-    <div class="group" id="gSplit"><span data-en="Paid for friends too?" data-th="ออกให้เพื่อนด้วยไหม?">Paid for friends too?</span><div class="chips" id="people"></div>
-      <div class="addrow"><input id="newFriend" autocomplete="off" data-ph-en="New name" data-ph-th="ชื่อใหม่" placeholder="New name" aria-label="New name"><button type="button" id="addFriend" data-en="Add" data-th="เพิ่ม">Add</button></div>
-      <div class="ledger" id="shares" hidden></div></div>
     <div class="group" id="gTo" hidden><span data-en="Received into" data-th="เข้าบัญชี">Received into</span><div class="chips" id="incTo"></div></div>
     <div class="group" id="gInc" hidden><span data-en="Kind" data-th="ประเภท">Kind</span><div class="chips" id="incCats"></div></div>
     <label class="switch" id="hoursRow" hidden><span id="hoursLbl">Hours</span><input class="field" id="hours" type="number" inputmode="decimal" step="0.5" min="0"></label>
@@ -916,6 +910,13 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <label class="switch"><span data-en="From" data-th="จาก">From</span><select id="tFrom" class="sel"></select></label>
       <label class="switch"><span data-en="To" data-th="ไป">To</span><select id="tTo" class="sel"></select></label>
     </div>
+    <details class="more" id="moreBox"><summary><span data-en="More details" data-th="รายละเอียดเพิ่มเติม">More details</span> <small id="moreHint" data-en="place · friends · note" data-th="ร้าน · ออกให้เพื่อน · โน้ต">place · friends · note</small></summary>
+    <div class="group" id="gPlace"><span data-en="Place" data-th="ร้าน">Place</span>
+      <input class="note" id="place" autocomplete="off" data-ph-en="7-Eleven, Lotus…" data-ph-th="7-Eleven, Lotus…" placeholder="7-Eleven, Lotus…">
+      <div class="chips" id="placeChips"></div></div>
+    <div class="group" id="gSplit"><span data-en="Paid for friends too?" data-th="ออกให้เพื่อนด้วยไหม?">Paid for friends too?</span><div class="chips" id="people"></div>
+      <div class="addrow"><input id="newFriend" autocomplete="off" data-ph-en="New name" data-ph-th="ชื่อใหม่" placeholder="New name" aria-label="New name"><button type="button" id="addFriend" data-en="Add" data-th="เพิ่ม">Add</button></div>
+      <div class="ledger" id="shares" hidden></div></div>
     <div class="group" id="gNote"><span data-en="Note" data-th="โน้ต">Note</span><input class="note" id="note" autocomplete="off" data-ph-en="Optional" data-ph-th="ไม่บังคับ" placeholder="Optional"></div>
     </details>
 

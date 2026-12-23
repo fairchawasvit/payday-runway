@@ -797,5 +797,81 @@ t('settling a friend debt with what they paid for you and a treat zeroes it, acc
   assert.ok(C.validate(s, { ...treat, amount: B(1) }, { editingId: 4 }).ok);
   assert.ok(!C.validate(s, { ...treat, amount: B(100) }, { editingId: 4 }).ok);
 });
+
+// ---- card credits (cash back / points): lower the card, placed in the statement by date, never income ----
+const cr = (date, amount, to = 'CARD', extra = {}) => ({ id: ++seq, type: 'credit', date, amount: B(amount), to, ...extra });
+const ktc = () => ({ today: '2026-12-24', opening: { SCB: B(20000), CARD: B(3018.42) }, openingStatements: { '2026-12-17': B(3018.42) },
+  pots: [], cards: [{ k: 'CARD', sched: [{ since: '0000-01-01', close: 17, due: 2 }] }], entries: [] });
+t('owner KTC 17 Dec 2026: 3,018.42 + 7,832.50 - cash back 22 = 10,828.92', () => {
+  const s = ktc();
+  s.entries.push(ex('2026-12-01', 7183.50, 'CARD', 'food'), ex('2026-12-05', 649, 'CARD', 'food', { shares: [{ p: 'Refund', amount: B(649) }] }));
+  s.entries.push(cr('2026-12-17', 12), cr('2026-12-17', 10));
+  const st = C.statements(s, '2026-12-24').find(x => x.close === '2026-12-17');
+  assert.equal(st.total, B(10828.92));
+  s.entries.push(tr('2026-12-17', 649, 'person:Refund', 'CARD'), tr('2026-12-20', 10179.92, 'SCB', 'CARD'));
+  const st2 = C.statements(s, '2026-12-24').find(x => x.close === '2026-12-17');
+  assert.equal(st2.remaining, 0);
+  assert.equal(C.balances(s).CARD, 0);
+});
+t('credit after the close goes into the next statement; this one stays', () => {
+  const s = ktc();
+  s.entries.push(ex('2026-12-10', 1000, 'CARD', 'food'), ex('2026-12-21', 3472, 'CARD', 'travel'), cr('2026-12-23', 60));
+  const L = C.statements(s, '2026-12-24');
+  assert.equal(L.find(x => x.close === '2026-12-17').total, B(4018.42));
+  assert.equal(L.find(x => x.close === '2027-01-17').total, B(3412));
+  assert.equal(C.balances(s).CARD, B(3018.42 + 1000 + 3472 - 60));
+});
+t('a card credit is not income and does not add money to spend', () => {
+  const s = ktc(); s.entries.push(ex('2026-12-10', 500, 'CARD', 'food'));
+  const sp0 = C.spending(s, '2026-11-29', '2026-12-28'), safe0 = C.safeToSpend(s, '2026-12-24');
+  s.entries.push(cr('2026-12-20', 22));
+  const sp1 = C.spending(s, '2026-11-29', '2026-12-28');
+  assert.equal(sp1.income, sp0.income); assert.equal(sp1.mine, sp0.mine);
+  assert.equal(C.balances(s).SCB, B(20000));
+  assert.equal(C.safeToSpend(s, '2026-12-24').card, safe0.card - B(22));
+});
+t('a card credit more than what is owed is blocked; to must be a card', () => {
+  const s = ktc();
+  assert.ok(C.validate(s, cr('2026-12-20', 3018.42)).ok);
+  assert.ok(!C.validate(s, cr('2026-12-20', 3018.43)).ok);
+  assert.ok(!C.validate(s, cr('2026-12-20', 10, 'SCB')).ok);
+  s.entries.push(cr('2026-12-20', 3000, 'CARD', { id: 900 }));
+  assert.ok(C.validate(s, cr('2026-12-20', 3018.42), { editingId: s.entries.at(-1).id }).ok); // editing replaces, not adds
+});
+t('a credit bigger than its statement carries into the next one', () => {
+  const s = { ...ktc(), opening: { SCB: B(1000) }, openingStatements: {} };
+  s.entries.push(ex('2026-12-10', 30, 'CARD', 'food'), cr('2026-12-15', 100), ex('2026-12-20', 200, 'CARD', 'food'));
+  const L = C.statements(s, '2026-12-24');
+  assert.equal(L.find(x => x.close === '2026-12-17').total, 0);
+  assert.equal(L.find(x => x.close === '2027-01-17').remaining, B(130));
+  assert.ok(L.every(x => x.remaining >= 0));
+});
+t('two cards: a credit on one never moves the other', () => {
+  const s = { ...ktc(), cards: [...ktc().cards, { k: 'card:b', sched: [{ since: '0000-01-01', close: 25, due: 10 }] }] };
+  s.entries.push(ex('2026-12-10', 500, 'card:b', 'food'), cr('2026-12-12', 50, 'card:b'));
+  const b = C.balances(s);
+  assert.equal(b['card:b'], B(450)); assert.equal(b.CARD, B(3018.42));
+  assert.equal(C.statements(s, '2026-12-24', 'card:b')[0].total, B(450));
+  assert.equal(C.statements(s, '2026-12-24', 'CARD').find(x => x.close === '2026-12-17').total, B(3018.42));
+});
+t('a back-dated card credit moves nothing', () => {
+  const s = { ...ktc(), startDate: '2026-11-25' };
+  s.entries.push(cr('2026-11-20', 22, 'CARD', { pre: true }));
+  assert.equal(C.balances(s).CARD, B(3018.42));
+  assert.equal(C.statements(s, '2026-12-24').find(x => x.close === '2026-12-17').total, B(3018.42));
+});
+t('a credit in a statement with no purchases pays down the older one', () => {
+  const s = ktc(); s.entries.push(cr('2026-12-23', 60));
+  const L = C.statements(s, '2026-12-24');
+  assert.equal(L.find(x => x.close === '2026-12-17').remaining, B(2958.42));
+  assert.ok(L.every(x => x.paid >= 0 && x.remaining >= 0 && x.total >= 0));
+});
+t('a credit in a middle statement pays the oldest unpaid one first', () => {
+  const s = { ...ktc(), today: '2027-02-20', opening: { SCB: B(5000) }, openingStatements: {} };
+  s.entries.push(ex('2026-12-10', 1000, 'CARD', 'food'), cr('2027-01-05', 50), ex('2027-01-20', 500, 'CARD', 'food'));
+  const L = C.statements(s, '2027-02-20');
+  assert.equal(L.find(x => x.close === '2026-12-17').remaining, B(950));
+  assert.equal(L.find(x => x.close === '2027-02-17').remaining, B(500));
+});
 console.log(`${n - failed}/${n} passed`);
 process.exit(failed ? 1 : 0);

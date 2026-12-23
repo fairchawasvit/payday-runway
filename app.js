@@ -209,11 +209,12 @@ function acct(a) {
   return a;
 }
 const catIcon = { food: 'i-food', fuel: 'i-fuel', power: 'i-bolt', rent: 'i-home', car: 'i-route' };
-const icon = e => e.type === 'income' ? 'i-plus' : e.type === 'transfer' ? 'i-split' : (catIcon[e.cat] || 'i-dot');
+const icon = e => e.type === 'credit' ? 'i-card' : e.type === 'income' ? 'i-plus' : e.type === 'transfer' ? 'i-split' : (catIcon[e.cat] || 'i-dot');
 function label(e) {
   if (e.type === 'buy') return tl(`Bought ${e.name}`, `ซื้อ ${e.name}`);
   if (e.type === 'expense') return e.place || e.note || cn(e.cat);
   if (e.type === 'income') return `${cn(e.cat)}${e.note ? ' · ' + e.note : ''}`;
+  if (e.type === 'credit') return `${tl('Card cash back', 'เงินคืนเข้าบัตร')}${e.note ? ' · ' + e.note : ''}`;
   if (C.isCard(e.to)) return tl(`${acct(e.to)} bill payment`, `จ่ายบิล${acct(e.to)}`);
   if (C.isPerson(e.from)) return tl(`${person(e.from.slice(7))} paid you back`, `${person(e.from.slice(7))} คืนเงิน`);
   if (C.isPerson(e.to)) return tl(`Paid ${person(e.to.slice(7))}`, `โอนให้${person(e.to.slice(7))}`);
@@ -224,6 +225,7 @@ const labelN = e => e.type === 'transfer' && e.note ? `${label(e)} · ${e.note}`
 function shown(e) {
   if (e.type === 'expense') return { s: -C.myShare(e), cls: '' };
   if (e.type === 'income') return { s: e.amount, cls: 'pos' };
+  if (e.type === 'credit') return { s: e.amount, cls: 'move' }; // lowers the card debt, not cash in
   if (C.isPerson(e.from)) return { s: e.amount, cls: 'pos' };
   return { s: e.amount, cls: 'move' };
 }
@@ -242,7 +244,7 @@ const MSG_TH = [
   [/^(.+) is listed twice$/, (m, a) => `${a} ซ้ำกัน 2 ครั้ง`], [/^(.+)'s share must be more than 0$/, (m, a) => `ส่วนของ ${a} ต้องมากกว่า 0`],
   [/^(.+) cannot both pay and owe on one entry$/, (m, a) => `${a} เป็นคนจ่ายและคนค้างในรายการเดียวกันไม่ได้`],
   [/^Friends' shares \((.+)\) are more than the bill \((.+)\)$/, (m, a, b) => `ส่วนของเพื่อน (${a}) มากกว่ายอดบิล (${b})`],
-  [/^Choose where the money went$/, () => 'เลือกว่าเงินเข้าที่ไหน'], [/^Choose where the money came from$/, () => 'เลือกว่าเงินออกจากที่ไหน'],
+  [/^Choose where the money went$/, () => 'เลือกว่าเงินเข้าที่ไหน'], [/^Choose the card$/, () => 'เลือกบัตร'], [/^Choose where the money came from$/, () => 'เลือกว่าเงินออกจากที่ไหน'],
   [/^From and to are the same$/, () => 'ต้นทางกับปลายทางเป็นที่เดียวกัน'],
   [/^That is more than you owe on the card \((.+)\)$/, (m, a) => `มากกว่ายอดที่ค้างบัตรอยู่ (${a})`],
   [/^(.+) only owes you (.+)$/, (m, a, b) => `${a} ค้างคุณแค่ ${b}`],
@@ -270,7 +272,7 @@ function removeEntry(id) {
   // keep friends' repayment history coherent: block deleting a bill whose shares were already repaid past what remains
   ST.entries.splice(i, 1);
   undoStack = () => { ST.entries.splice(i, 0, old); };
-  persist(); { const w = old.type === 'transfer' ? `${nm(old.from)} → ${nm(old.to)}` : cn(old.cat); toast(tl(`Deleted · ${w} ฿${fm(old.amount)}`, `ลบแล้ว · ${w} ฿${fm(old.amount)}`), true); }
+  persist(); { const w = old.type === 'transfer' ? `${nm(old.from)} → ${nm(old.to)}` : old.cat ? cn(old.cat) : label(old); toast(tl(`Deleted · ${w} ฿${fm(old.amount)}`, `ลบแล้ว · ${w} ฿${fm(old.amount)}`), true); }
 }
 // try an entry; returns true when saved
 function attempt(entry, opts = {}) {
@@ -558,7 +560,7 @@ function homeCats(cs) {
   }).join('');
   if (all.length > 3) $('hcats').insertAdjacentHTML('beforeend', `<button type="button" class="btn link" id="catMore" style="padding:8px 0">${CAT_ALL ? tl('Show the 3 closest to budget', 'แสดงแค่ 3 หมวดที่ใกล้เต็มงบ') : tl(`See all ${all.length} categories ›`, `ดูทุกหมวด (${all.length}) ›`)}</button>`);
   if ($('catMore')) $('catMore').onclick = () => { CAT_ALL = !CAT_ALL; home(); };
-  $('hcats').querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { HF = 'c:' + b.dataset.cat; go('hist'); });
+  $('hcats').querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { HF = 'c:' + b.dataset.cat; HS = 'cur'; go('hist'); });
   $('hcats').querySelectorAll('[data-later]').forEach(b => b.onclick = () => {
     ST.coverLater = { cycleStart: cs.cycle.start, ids: [...later, b.dataset.later] }; persist(); home(); });
   $('hcats').querySelectorAll('[data-cover]').forEach(b => b.onclick = () => {
@@ -814,7 +816,7 @@ function payTag(e) { const X = person(e.from.slice(7)); return isTreat(e) ? tl(`
 function placeUsed() { const u = {}; for (const e of ST.entries) if (e.type === 'expense' && e.place && !C.isPot(e.from) && !C.isPerson(e.from)) { const k = e.place.toLowerCase(); if (!u[k] || e.date > u[k]) u[k] = e.date; } return u; }
 function rowHTML(e) {
   const st = e.type === 'expense' && e.shares ? C.shareStatus(ST, e.id) : [], wait = st.some(s => s.left > 0);
-  const tags = [e.type === 'expense' ? (C.isPerson(e.from) ? payTag(e) : acct(e.from)) : e.type === 'income' ? acct(e.to) : e.type === 'buy' ? acct(e.acct) : '', st.length ? st.map(s => s.p).join(', ') : ''].filter(Boolean);
+  const tags = [e.type === 'expense' ? (C.isPerson(e.from) ? payTag(e) : acct(e.from)) : e.type === 'income' || e.type === 'credit' ? acct(e.to) : e.type === 'buy' ? acct(e.acct) : '', st.length ? st.map(s => s.p).join(', ') : ''].filter(Boolean);
   const meta = [e.type === 'expense' && label(e) !== cn(e.cat) ? cn(e.cat) : '', ...tags].filter(Boolean);
   return `<div class="hwrap"><button class="crow" data-id="${e.id}" aria-expanded="${openId === e.id}"><span class="dt">${String(+e.date.slice(8)).padStart(2, '0')} ${MN()[+e.date.slice(5, 7) - 1]}</span>
     <span class="nm"><span class="n1">${esc(labelN(e))}${wait ? `<span class="dotw" title="${esc(tl('waiting refund', 'รอเพื่อนคืน'))}"></span>` : ''}${e.pre || e.off ? `<span class="pill">${e.off ? tl('paid outside', 'จ่ายนอกแอป') : tl('not deducted', 'ไม่หักยอด')}</span>` : ''}</span>${meta.length ? `<em class="n2">${esc(meta.join(' · '))}</em>` : ''}</span>${e.pre || e.off ? money(e).replace('class="num ', 'class="num prev ') : money(e)}</button>
@@ -845,14 +847,15 @@ function detailHTML(e) {
     for (const s of C.shareStatus(ST, e.id)) ev.push(s.left === 0 ? { at: s.paidOn, ok: 1, k: tl(`${s.p} paid back`, `${s.p} คืนแล้ว`), v: `${D(s.paidOn)} · ฿${fm(s.amount)}` }
       : { at: '9999', wait: 1, k: tl(`${s.p} still owes`, `${s.p} ยังค้าง`), v: `฿${fm(s.left)}${s.left < s.amount ? tl(` of ${fm(s.amount)}`, ` จาก ${fm(s.amount)}`) : ''}` });
   } else {
-    if (e.type === 'buy') ev.push({ at: e.date, ok: 1, k: tl('Bought', 'ซื้อ'), v: `${D(e.date)} · ${esc(e.name)} ${tl('with', 'ด้วยเงินใน')} ${esc(acct(e.acct))} ฿${fm(e.amount)} · ${tl('balance unchanged', 'ยอดเงินไม่เปลี่ยน')}` });
+    if (e.type === 'credit') { const s = C.cardStatementOf(ST, e.to, e.date); ev.push({ at: e.date, ok: 1, k: tl('Card cash back', 'เงินคืนเข้าบัตร'), v: `${D(e.date)} · ${tl(`${acct(e.to)} owes ฿${fm(e.amount)} less`, `ยอด${acct(e.to)}ลดลง ฿${fm(e.amount)}`)} · ${tl('bill', 'บิลรอบ')} ${D(s.close)}` }); }
+    else if (e.type === 'buy') ev.push({ at: e.date, ok: 1, k: tl('Bought', 'ซื้อ'), v: `${D(e.date)} · ${esc(e.name)} ${tl('with', 'ด้วยเงินใน')} ${esc(acct(e.acct))} ฿${fm(e.amount)} · ${tl('balance unchanged', 'ยอดเงินไม่เปลี่ยน')}` });
     else ev.push({ at: e.date, ok: 1, k: C.isPerson(e.from) ? tl('Friend paid back', 'เพื่อนคืนเงิน') : e.type === 'income' ? tl('Received', 'ได้รับ') : tl('Moved', 'โอน'), v: `${D(e.date)} · ${e.type === 'income' ? acct(e.to) : acct(e.from) + ' → ' + acct(e.to)} ฿${fm(e.amount)}` });
   }
   ev.sort((a, b) => (!!a.wait - !!b.wait) || String(a.at).localeCompare(String(b.at)));
   const info = [];
   if (e.type === 'expense' && e.shares) info.push([tl('My share', 'ส่วนของฉัน'), `฿${fm(C.myShare(e))} ${tl('of', 'จาก')} ฿${fm(e.amount)}`]);
   if (e.type === 'expense') { const c = cyc(e.date); info.push([tl('Budget cycle', 'รอบงบ'), `${dl(c.start)} – ${dl(c.end)}`]); if (C.isPot(e.from)) info.push([tl('Budget', 'งบ'), tl('Not counted, paid from a pocket', 'ไม่นับ จ่ายจากกอง')]); }
-  if (e.note && (e.type === 'transfer' || e.type === 'buy' || e.place)) info.push([tl('Note', 'โน้ต'), esc(e.note)]);
+  if (e.note && (e.type === 'transfer' || e.type === 'buy' || e.type === 'credit' || e.place)) info.push([tl('Note', 'โน้ต'), esc(e.note)]);
   return `<ol class="tl">${ev.map(x => `<li class="${x.ok ? 'ok' : x.wait ? 'wait' : ''}"><span>${x.k}</span><b>${x.v}</b></li>`).join('')}</ol>
     ${info.length ? '' : '<!--'}<div class="tinfo">${info.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>${info.length ? '' : '-->'}
     <div class="racts"><button class="act" data-edit="${e.id}">${tl('Edit', 'แก้ไข')}</button><button class="act danger" data-del="${e.id}">${tl('Delete', 'ลบ')}</button></div>`;
@@ -877,6 +880,7 @@ function startEdit(id, back) {
     F.split = (e.shares || []).map(s => s.p); F.custom = Object.fromEntries((e.shares || []).map(s => [s.p, (s.amount / 100).toFixed(2)])); F.bill = e.bill || ''; F.potPay = e.potPay || ''; F.settle = !!e.settle; F.treat = !!e.treat; }
     F.pre = !!e.pre; F.off = !!e.off;
   if (e.type === 'income') Object.assign(F, { to: e.to, incCat: e.cat });
+  if (e.type === 'credit') Object.assign(F, { type: 'income', to: e.to, incCat: '__credit' });
   if (e.type === 'transfer') Object.assign(F, { tFrom: e.from, tTo: e.to });
   if (e.type === 'buy') Object.assign(F, { type: 'transfer', tFrom: e.acct, tTo: BUY, buyName: e.name });
   go('add');
@@ -902,6 +906,7 @@ function buildEntry0() {
     return e;
   }
   if (F.type === 'income' && F.incCat === '__repay') { const owed = Math.max(0, C.balances(ST)['person:' + F.repay] || 0); return { type: 'transfer', date: F.date, amount: Math.min(amount, owed || amount), from: 'person:' + F.repay, to: F.to, ...(F.note.trim() ? { note: F.note.trim() } : {}) }; }
+  if (F.type === 'income' && F.incCat === '__credit') return { type: 'credit', date: F.date, amount, to: F.to, ...(F.note.trim() ? { note: F.note.trim() } : {}) };
   if (F.type === 'income') return { type: 'income', date: F.date, amount, to: F.to, cat: F.incCat, ...(F.note.trim() ? { note: F.note.trim() } : {}) };
   const old = F.editingId && ST.entries.find(x => x.id === F.editingId);
   return { type: 'transfer', date: F.date, amount, from: F.tFrom, to: F.tTo, ...(F.bill ? { bill: F.bill } : {}), ...((F.payBack || (old && old.back)) && C.isPot(F.tFrom) ? { back: true } : {}), ...(F.note.trim() ? { note: F.note.trim() } : {}) };
@@ -952,7 +957,7 @@ function renderAdd() {
     seg($('billChips'), [...shownB.map(x => [x.id, `${esc(billName(x))} <span class="pill">${x.left ? fm0(x.left) : tl('paid', 'จ่ายแล้ว')}</span>`]), ...(nPaid && !F.allBills ? [['__paid', shownB.length ? tl(`Paid (${nPaid}) ›`, `ที่จ่ายแล้ว (${nPaid}) ›`) : tl(`All paid ✓ · show (${nPaid})`, `จ่ายครบแล้ว ✓ · ดู (${nPaid})`)]] : [])], F.bill, k => {
       if (k === '__paid') { F.allBills = true; return; }
       if (F.bill === k) { F.bill = ''; return; }
-      const x = bills.find(y => y.id === k); F.bill = k; F.cat = x.cat;
+      const x = bills.find(y => y.id === k); F.bill = k; F.cat = x.cat; F.dCatSet = true;
       if (C.isPot(x.from)) { F.from = 'POT'; F.pot = x.from.slice(4); } else F.from = x.from;
       if (!F.amount && x.left) F.amount = (x.left / 100).toFixed(2);
     });
@@ -964,7 +969,7 @@ function renderAdd() {
     const top = [...live].sort((a, z) => (used[z.id] || 0) - (used[a.id] || 0) || live.indexOf(a) - live.indexOf(z)).slice(0, 5);
     if (!top.some(c => c.id === F.cat)) { const c = live.find(c => c.id === F.cat); if (c) top[4] = c; }
     const shown = F.allCats ? live : live.filter(c => top.includes(c)); // keep the user's own order
-    seg($('cats'), [...shown.map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), ...(live.length > 5 ? [['__more', F.allCats ? tl('Fewer', 'ย่อ') : tl(`More (${live.length - 5})`, `ดูหมวดเพิ่ม (${live.length - 5})`)]] : [])], F.cat, k => { if (k === '__more') F.allCats = !F.allCats; else F.cat = k; });
+    seg($('cats'), [...shown.map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), ...(live.length > 5 ? [['__more', F.allCats ? tl('Fewer', 'ย่อ') : tl(`More (${live.length - 5})`, `ดูหมวดเพิ่ม (${live.length - 5})`)]] : [])], F.cat, k => { if (k === '__more') F.allCats = !F.allCats; else { F.cat = k; F.dCatSet = true; } });
     const mb = $('cats').querySelector('[data-k="__more"]'); if (mb) { mb.classList.add('morec'); mb.setAttribute('aria-pressed', 'false'); }
     $('place').value = F.place;
     const q = F.place.trim().toLowerCase(), pUsed = placeUsed(), old = C.addDays(ST.today, -60);
@@ -974,7 +979,7 @@ function renderAdd() {
       + (ST.places.length ? `<button type="button" class="linkbtn pdel" id="placeDel">${F.placeDel ? tl('Done', 'เสร็จ') : tl('Remove shops', 'ลบร้าน')}</button>` : '');
     $('placeChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const p = hits[+b.dataset.i];
       if (F.placeDel) { const before = ST.places; ST.places = ST.places.filter(x => x !== p); undoStack = () => { ST.places = before; }; persist(); toast(tl(`Removed ${p.n} from suggestions`, `ลบ ${p.n} ออกจากรายการแนะนำแล้ว`), true); renderAdd(); return; }
-      F.place = p.n; F.cat = p.c; renderAdd(); });
+      F.place = p.n; F.cat = p.c; F.dCatSet = true; renderAdd(); });
     if ($('placeDel')) $('placeDel').onclick = () => { F.placeDel = !F.placeDel; renderAdd(); };
     $('people').innerHTML = withCur(friendList(), null).concat(F.split.filter(p => !friendList().includes(p))).map(p => `<button type="button" class="chip" aria-pressed="${F.split.includes(p)}" data-p="${esc(p)}">${esc(p)}</button>`).join('');
     $('people').querySelectorAll('button').forEach(b => b.onclick = () => { const p = b.dataset.p; F.split = F.split.includes(p) ? F.split.filter(x => x !== p) : [...F.split, p]; delete F.custom[p]; F.confirmed = false; renderAdd(); });
@@ -987,8 +992,9 @@ function renderAdd() {
     $('shares').querySelectorAll('[data-s]').forEach(i => i.onchange = ev => { F.custom[i.dataset.s] = ev.target.value; F.confirmed = false; renderAdd(); }); }
   }
   if (isI) {
-    seg($('incTo'), withCur([...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], F.to).map(a => [a, esc(acct(a))]), F.to, k => { F.to = k; });
-    seg($('incCats'), ST.incCats.filter(c => !c.arch || c.id === F.incCat).map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), F.incCat, k => { F.incCat = k; });
+    fixIncTo();
+    seg($('incTo'), withCur(F.incCat === '__credit' ? liveCards() : [...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], F.to).map(a => [a, esc(acct(a))]), F.to, k => { F.to = k; });
+    seg($('incCats'), [...ST.incCats.filter(c => !c.arch || c.id === F.incCat).map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), ...(liveCards().length || F.incCat === '__credit' ? [['__credit', esc(tl('Card cash back', 'เงินคืนเข้าบัตร'))]] : [])], F.incCat, k => { F.incCat = k; renderAdd(); });
     $('hoursRow').hidden = F.incCat !== 'side' || !ST.helpRate;
     $('hoursLbl').textContent = tl(`Hours × ฿${fm0(ST.helpRate)}`, `ชั่วโมง × ฿${fm0(ST.helpRate)}`);
     if (document.activeElement !== $('hours')) $('hours').value = F.hours || '';
@@ -1022,7 +1028,8 @@ function renderAdd() {
     $('afterLbl').innerHTML = then === now ? tl('Safe to spend stays the same', 'ยอดใช้ได้จริงไม่เปลี่ยน') : `${tl('Safe to spend after this', 'หลังจดแล้วใช้ได้จริง')} <b class="num ${then < 0 ? 'neg' : ''}">${then < 0 ? '−' : ''}฿${fm(Math.abs(then))}</b>`;
   } else $('afterLbl').textContent = '';
   const mo = $('moreBox'); if (!mo.dataset.bound) { mo.dataset.bound = 1; mo.ontoggle = () => { F.more = mo.open; }; }
-  mo.hidden = !isX && !isI && !isT; mo.open = !!(F.more || F.place.trim() || F.note.trim() || F.split.length);
+  mo.hidden = !isX && !isI && !isT; $('moreHint').textContent = isX ? tl('place · friends · note', 'ร้าน · ออกให้เพื่อน · โน้ต') : tl('note', 'โน้ต');
+mo.open = !!(F.more || F.place.trim() || F.note.trim() || F.split.length);
   $('msgs').innerHTML = v.errors.map(x => `<div class="msg err">${esc(tr(x.msg))}</div>`).join('') + v.warnings.map(x => `<div class="msg warn">${esc(tr(x.msg))}</div>`).join('');
   $('save').disabled = !v.ok;
   const W = v.ok && v.warnings.length; $('save').classList.toggle('warnbtn', !!W);
@@ -1036,7 +1043,7 @@ $('pre').onchange = ev => { F.pre = ev.target.checked; F.confirmed = false; rend
 $('date').oninput = ev => { F.date = ev.target.value; F.confirmed = false; renderAdd(); };
 $('note').oninput = ev => { F.note = ev.target.value; };
 $('hours').oninput = ev => { F.hours = ev.target.value; const h = Number(F.hours); F.amount = h > 0 ? (Math.round(h * ST.helpRate) / 100).toFixed(2) : ''; F.confirmed = false; renderAdd(); };
-$('place').oninput = ev => { F.place = ev.target.value; const p = ST.places.find(x => x.n.toLowerCase() === F.place.trim().toLowerCase()); if (p) { F.cat = p.c; } renderAdd(); $('place').focus(); };
+$('place').oninput = ev => { F.place = ev.target.value; const p = ST.places.find(x => x.n.toLowerCase() === F.place.trim().toLowerCase()); if (p) { F.cat = p.c; F.dCatSet = true; } renderAdd(); $('place').focus(); };
 // a typed name counts even if "Add" was never tapped (on Enter, leaving the box, Done or Save)
 function flushFriend() { const v = $('newFriend').value.trim(); if (!v) return false;
   if (!friendList().includes(v)) { ST.people.push(v); persist(); }
@@ -1070,16 +1077,32 @@ const LEDGER_OPEN = new Set();
 let PAD = true, padF = null; // keypad sheet open?
 let PADFRESH = false; // a kept or prefilled amount: the first digit typed replaces it
 function setPad(open) { if (open && F.type === 'transfer' && F.tTo === MK) return; PAD = open; renderAdd(); }
+// the keypad is built once and kept: rebuilding it on every key destroyed the button under the finger and made iPhone Safari scroll the page
+// while the keypad is open, add only as much room under the page as the keypad really covers (was a fixed 340px, which made the page draggable for nothing)
+function fitPad() {
+  const sa = $('s-add'); sa.style.setProperty('--padb', '0px');
+  if (!sa.classList.contains('padon')) return;
+  const sh = !$('fSheetPad').hidden && !$('fSheetPad').classList.contains('off') ? $('fSheetPad') : $('qSheetPad');
+  const last = [$('qSave'), $('save')].find(b => b.offsetParent); if (!last) return;
+  // the page must scroll far enough to lift Save above the keypad; add only what the page can't already scroll
+  const need = last.getBoundingClientRect().bottom + window.scrollY - (window.innerHeight - sh.offsetHeight) + 12;
+  const canScroll = document.documentElement.scrollHeight - window.innerHeight;
+  sa.style.setProperty('--padb', Math.max(0, Math.ceil(need - canScroll)) + 'px');
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', () => requestAnimationFrame(fitPad));
 function drawPad(el, after) {
+  el._after = after; fitPad();
+  if (el.dataset.lang === L) return;
+  el.dataset.lang = L;
   el.innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map(k => `<button type="button" class="${k === 'del' ? 'fn' : ''}" data-k="${k}" aria-label="${k === 'del' ? tl('Delete', 'ลบ') : k}">${k === 'del' ? '<svg class="i" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6"/></svg>' : k}</button>`).join('');
-  el.querySelectorAll('button').forEach(b => b.onclick = () => {
+  el.onclick = ev => { const b = ev.target.closest('button[data-k]'); if (!b) return;
     let v = F.amount || ''; const k = b.dataset.k;
     if (PADFRESH && k !== 'del') v = ''; PADFRESH = false;
     if (k === 'del') v = v.slice(0, -1);
     else if (k === '.') { if (!v.includes('.')) v = (v || '0') + '.'; }
     else { if (v.includes('.') && v.split('.')[1].length >= 2) return; if (v.replace('.', '').length >= 9) return; v = v === '0' ? k : v + k; }
-    F.amount = v; F.confirmed = false; after();
-  });
+    F.amount = v; F.confirmed = false; el._after();
+  };
 }
 function renderQuick() {
   if (F.type !== 'expense') return renderQuickIO();
@@ -1118,11 +1141,7 @@ function renderQuick() {
   drawPad($('qPad'), renderQuick);
 }
 document.querySelectorAll('.padok').forEach(b => b.onclick = () => setPad(false));
-// the quick keypad carries the Save button too, so the keyboard never hides it
-{ const ok = $('qSheetPad').querySelector('.padok'), sv = document.createElement('button'); sv.type = 'button'; sv.className = 'btn padsave'; sv.hidden = true; ok.before(sv);
-  sv.onclick = () => { setPad(false); $('qSave').click(); };
-  const sync = () => { const off = $('qSave').disabled; sv.hidden = off; sv.disabled = off; sv.textContent = $('qSave').textContent; ok.classList.toggle('ghost', !off); };
-  new MutationObserver(sync).observe($('qSave'), { attributes: true, childList: true, characterData: true, subtree: true }); sync(); }
+// Save stays in one place above the keypad (owner's choice, beta 75); the keypad has no Save copy
 document.querySelector('.qamt').onclick = () => setPad(true);
 $('amt').addEventListener('click', () => { if ($('amt').readOnly) setPad(true); });
 const dateLbl = () => `${tl('Date', 'วันที่')} <b>${esc(F.date === ST.today ? tl('Today', 'วันนี้') : F.date === C.addDays(ST.today, -1) ? tl('Yesterday', 'เมื่อวาน') : dl(F.date))}</b>${isPre() ? ' · ' + tl('not deducted', 'ไม่หักยอด') : ''}`;
@@ -1181,18 +1200,26 @@ function saveBuy() { const e = buyEntry(), v = C.validate(ST, e, { editingId: F.
   const same = ST.entries.find(x => x.type === 'buy' && x.acct === e.acct && x.name.trim().toLowerCase() === e.name.toLowerCase()); if (same) e.name = same.name.trim();
   const ed = F.editingId; commit(e, { editingId: ed, msg: tl(`Saved: bought ${e.name} ฿${fm(e.amount)}`, `บันทึกแล้ว · ซื้อ ${e.name} ฿${fm(e.amount)}`) });
   const from = F.tFrom; F = { ...blankForm(), type: 'transfer', tFrom: from, tTo: BUY }; if (ed) go('hist'); else renderAdd(); }
+// card cash back goes only onto a card (one card: picked for you); every other income only into an account
+function fixIncTo() {
+  const old = F.editingId && ST.entries.find(x => x.id === F.editingId); if (old && old.to === F.to && (old.type === 'credit') === (F.incCat === '__credit')) return; // editing keeps where an old entry went
+  if (F.incCat === '__credit') { if (!C.isCard(F.to)) F.to = liveCards().length === 1 ? liveCards()[0] : ''; }
+  else if (!F.to || (C.isCard(F.to) && !(F.incCat === '__repay' && isRefund(F.repay)))) F.to = ST.spendTo;
+}
 function renderQuickIO() {
   if (F.type === 'transfer' && F.tTo === BUY && !C.isInvest(ST, F.tFrom)) F.tTo = ST.spendTo;
   if (F.type === 'transfer' && F.tTo === BUY) return renderBuy();
   if (F.type === 'transfer' && F.tTo === MK) return renderSplit();
-  const isI = F.type === 'income', repay = isI && F.incCat === '__repay', amt = C.toSatang(F.amount || 0), now = C.safeToSpend(ST, ST.today).safe;
+  const isI = F.type === 'income', repay = isI && F.incCat === '__repay', credit = isI && F.incCat === '__credit', amt = C.toSatang(F.amount || 0), now = C.safeToSpend(ST, ST.today).safe;
   $('qv').textContent = fmAmt(F.amount); $('qv').classList.toggle('fresh', PADFRESH); $('qAmtHint').hidden = !PADFRESH;
-  const ready = amt > 0 && (!repay || F.repay) && (isI || F.tFrom !== F.tTo);
+  if (isI) fixIncTo();
+  const ready = amt > 0 && (!repay || F.repay) && (!credit || F.to) && (isI || F.tFrom !== F.tTo);
   const e = ready ? buildEntry() : null, v = e ? C.validate(ST, e) : null;
-  if (e && v.ok) { const gift = amt - e.amount, then = C.safeToSpend({ ...ST, entries: [...ST.entries, { ...e, id: -1 }, ...(repay && gift > 0 ? [{ type: 'income', date: F.date, amount: gift, to: F.to, cat: 'other-in', id: -2 }] : [])] }, ST.today).safe;
+  if (credit && e && v.ok) { const st = C.cardStatementOf(ST, F.to, F.date); const cn0 = acct(F.to), cnm = /^บัตร|card/i.test(cn0) ? cn0 : tl(`${cn0} card`, `บัตร ${cn0}`); $('qAfter').innerHTML = `${tl(`${cnm} owes ฿${fm(amt)} less`, `${cnm} ลดลง ฿${fm(amt)}`)} · ${tl('bill', 'บิลรอบ')} ${dl(st.close)}<br><small>${tl('Not income: no cash came in', 'ไม่นับเป็นรายรับ เพราะไม่มีเงินสดเข้ามา')}</small>`; }
+  else if (e && v.ok) { const gift = amt - e.amount, then = C.safeToSpend({ ...ST, entries: [...ST.entries, { ...e, id: -1 }, ...(repay && gift > 0 ? [{ type: 'income', date: F.date, amount: gift, to: F.to, cat: 'other-in', id: -2 }] : [])] }, ST.today).safe;
     $('qAfter').innerHTML = then === now ? tl('Safe to spend stays the same', 'ยอดใช้ได้จริงไม่เปลี่ยน') : `${tl('Safe to spend after this', 'หลังจดแล้วใช้ได้จริง')} <b class="num ${then < 0 ? 'neg' : ''}">${then < 0 ? '−' : ''}฿${fm(Math.abs(then))}</b>`;
   } else $('qAfter').innerHTML = `${tl('Safe to spend now', 'ใช้ได้จริงตอนนี้')} <b class="num">${now < 0 ? '−' : ''}฿${fm(Math.abs(now))}</b>`;
-  $('qFrom').innerHTML = isI ? `${tl('Into', 'เข้า')} <b>${esc(acct(F.to))}</b>` : `${tl('From', 'จาก')} <b>${esc(acct(F.tFrom))}</b>`;
+  $('qFrom').innerHTML = credit && !F.to ? `<b>${tl('Choose the card', 'เลือกบัตร')}</b>` : isI ? `${tl('Into', 'เข้า')} <b>${esc(acct(F.to))}</b>` : `${tl('From', 'จาก')} <b>${esc(acct(F.tFrom))}</b>`;
   if (F.fromPlan) $('qAfter').innerHTML = `<span class="pill">${tl('From the salary plan', 'จากแผนเงินเดือน')}</span> ` + $('qAfter').innerHTML;
   $('qTo').hidden = isI; $('qTo').innerHTML = `${tl('To', 'ไป')} <b>${esc(acct(F.tTo))}</b>`;
   $('qDate').innerHTML = dateLbl();
@@ -1200,8 +1227,8 @@ function renderQuickIO() {
   $('qMore').innerHTML = F.note.trim() ? `<b>${tl('Note', 'โน้ต')}: ${esc(F.note.trim())}</b>` : isI && !repay ? tl('+ From whom / note', '+ รับจากใคร / โน้ต') : tl('+ Note', '+ โน้ต');
   let tiles = '';
   if (isI) {
-    tiles = [...ST.incCats.filter(c => !c.arch).map(c => [c.id, L === 'th' ? c.th : c.en, 'i-tag']), ['__repay', tl('Friend paid back', 'เพื่อนคืนเงิน'), 'i-user'], ['__newinc', tl('+ New kind', '+ ประเภทใหม่'), 'i-plus']]
-      .map(([k, l, ic]) => `<button type="button" class="qcat" aria-pressed="${k === F.incCat}" data-k="${esc(k)}"><svg class="i"><use href="#${ic}"/></svg><span>${esc(l)}</span></button>`).join('');
+    tiles = [...ST.incCats.filter(c => !c.arch).map(c => [c.id, L === 'th' ? c.th : c.en, 'i-tag']), ['__repay', tl('Friend paid back', 'เพื่อนคืนเงิน'), 'i-user'], ['__newinc', tl('+ New kind', '+ ประเภทใหม่'), 'i-plus'], ...(liveCards().length || F.incCat === '__credit' ? [['__credit', tl('Card cash back', 'เงินคืนเข้าบัตร'), 'i-card', tl('cash back / points', 'เงินคืน / แลกคะแนน')]] : [])]
+      .map(([k, l, ic, sub]) => `<button type="button" class="qcat" aria-pressed="${k === F.incCat}" data-k="${esc(k)}"><svg class="i"><use href="#${ic}"/></svg><span>${esc(l)}${sub ? `<br><small>${esc(sub)}</small>` : ''}</span></button>`).join('');
     if (repay) { const ow = owedToMe();
       tiles += ow.length ? ow.map(([p, v]) => `<button type="button" class="qcat" aria-pressed="${p === F.repay}" data-p="${esc(p)}"><span><b>${esc(person(p))}</b><br><small class="num">${tl('owes', 'ค้าง')} ฿${fm(v)}</small></span></button>`).join('')
         : `<p class="qhint" style="grid-column:1/-1">${tl('No friend owes you money right now.', 'ตอนนี้ไม่มีเพื่อนค้างเงินคุณ')}</p>`; }
@@ -1214,12 +1241,12 @@ function renderQuickIO() {
         if (hit) { hit.arch = false; F.incCat = hit.id; } else { const id = 'in-' + Date.now().toString(36); ST.incCats.push({ id, en: n, th: n }); F.incCat = id; }
         persist(); closeSheet(); };
       return; }
-    F.incCat = b.dataset.k; if (F.incCat !== '__repay') F.repay = ''; if (amt > 0 && F.incCat !== '__repay') return setPad(false); renderAdd(); });
+    F.incCat = b.dataset.k; if (F.incCat !== '__repay') F.repay = ''; if (F.incCat === '__credit') { F.to = ''; if (liveCards().length > 1) { renderAdd(); return $('qFrom').click(); } } if (amt > 0 && F.incCat !== '__repay') return setPad(false); renderAdd(); });
   $('qCats').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { F.repay = b.dataset.p; const o = owedToMe().find(([p]) => p === F.repay); if (!amt && o) F.amount = (o[1] / 100).toFixed(2); setPad(false); });
   const extra = repay && F.repay && e ? amt - e.amount : 0;
   $('qHint').textContent = extra > 0 ? tl(`${person(F.repay)} owed ฿${fm(e.amount)}; the extra ฿${fm(extra)} is saved as income (a gift)`, `${person(F.repay)} ค้าง ฿${fm(e.amount)} · ส่วนเกิน ฿${fm(extra)} จดเป็นรายรับ (${person(F.repay)}ให้เพิ่ม)`) : v && !v.ok ? tr(v.errors[0].msg) : !amt ? tl('Tap the amount to type it', 'แตะที่ยอดเงินเพื่อใส่ตัวเลข') : repay && !F.repay ? tl('Who paid you back?', 'เพื่อนคนไหนคืน?') : !isI && F.tFrom === F.tTo ? tl('Pick a different "To"', 'เลือกปลายทางที่ไม่ใช่บัญชีเดิม') : tl('Check, then tap Save', 'ตรวจแล้วกดบันทึก');
   const ok = !!(v && v.ok); $('qSave').disabled = !ok;
-  const kind = isI ? (repay ? (F.repay ? tl(`${person(F.repay)} paid back`, `${person(F.repay)} คืนเงิน`) : '') : ((ST.incCats.find(c => c.id === F.incCat) || {})[L === 'th' ? 'th' : 'en'] || '')) : `${acct(F.tFrom)} → ${acct(F.tTo)}`;
+  const kind = credit ? tl('card cash back', 'เงินคืนเข้าบัตร') : isI ? (repay ? (F.repay ? tl(`${person(F.repay)} paid back`, `${person(F.repay)} คืนเงิน`) : '') : ((ST.incCats.find(c => c.id === F.incCat) || {})[L === 'th' ? 'th' : 'en'] || '')) : `${acct(F.tFrom)} → ${acct(F.tTo)}`;
   $('qSave').textContent = ok && repay ? tl(`Save: from ${person(F.repay)} ฿${fm(amt)}`, `บันทึก รับจาก ${person(F.repay)} ฿${fm(amt)}`) : ok ? tl(`Save ${isI ? '' : 'move '}${kind} ฿${fm(amt)}`, `บันทึก ${isI ? 'รับ' : 'โอน'} ${kind} ฿${fm(amt)}`) : tl('Save', 'บันทึก');
   $('qSheetPad').classList.toggle('off', !PAD);
   drawPad($('qPad'), renderQuick);
@@ -1253,7 +1280,7 @@ function quickSaveIO() {
   if (extra > 0) { const gift = { type: 'income', date: F.date, amount: extra, to: F.to, cat: 'other-in', note: tl(`${person(F.repay)} gave extra`, `${person(F.repay)}ให้เพิ่ม`) };
     const first = undoStack; commit(gift, { msg: tl(`Saved: ฿${fm(e.amount)} paid back + ฿${fm(extra)} extra as income`, `บันทึกแล้ว · คืน ฿${fm(e.amount)} + ให้เพิ่ม ฿${fm(extra)} (รายรับ)`) });
     const second = undoStack; undoStack = () => { second(); first(); }; }
-  const back = F.fromPlan; F = { ...blankForm(), type: F.picked ? F.type : 'expense', picked: F.picked, incCat: F.incCat === '__repay' ? 'salary' : F.incCat }; if (back) go('plan'); else renderAdd(); // a prefilled move returns to Spend
+  const back = F.fromPlan; F = { ...blankForm(), type: F.picked ? F.type : 'expense', picked: F.picked, incCat: F.incCat === '__repay' || F.incCat === '__credit' ? 'salary' : F.incCat }; if (back) go('plan'); else renderAdd(); // a prefilled move returns to Spend
 }
 function quickSave(cat) {
   if (!(C.toSatang(F.amount || 0) > 0) || !cat) return;
@@ -1270,7 +1297,7 @@ const moveOpts = all => { const list = ACCTS_MOVE().filter(a => all || !C.isCard
     if (g.length) out.push(['', h], ...mk, ...g.map(a => [a, acct(a)])); }
   return out; };
 $('qTo').onclick = () => sheet(tl('To', 'ไปที่'), [...(C.isInvest(ST, F.tFrom) ? [['', tl('Inside this account', 'ในบัญชีนี้')], [BUY, buyLabel()]] : []), ...moveOpts(true)], F.tTo, k => { F.tTo = k; closeSheet(); });
-$('qFrom').onclick = () => F.type === 'income' ? sheet(tl('Into', 'เข้าบัญชี'), withCur([...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], F.to).map(a => [a, acct(a)]), F.to, k => { F.to = k; closeSheet(); })
+$('qFrom').onclick = () => F.type === 'income' ? sheet(F.incCat === '__credit' ? tl('Onto card', 'เข้าบัตร') : tl('Into', 'เข้าบัญชี'), withCur(F.incCat === '__credit' ? liveCards() : [...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], F.to).map(a => [a, acct(a)]), F.to, k => { F.to = k; closeSheet(); })
   : F.type === 'transfer' ? sheet(tl('From', 'จาก'), moveOpts(false), F.tFrom, k => { F.tFrom = k; if (F.tTo === BUY && !C.isInvest(ST, k)) F.tTo = ST.spendTo; closeSheet(); }) : sheet(tl('Paid with', 'จ่ายด้วย'), ACCTS_SPEND().map(k => [k, k === 'POT' ? tl('Pocket', 'กอง') : acct(k)]), F.from, k => {
   if (k === 'POT') return sheet(tl('Which pocket', 'กองไหน'), ST.pots.filter(p => !p.arch).map(p => ['pot:' + p.id, pn(p)]), 'pot:' + F.pot, x => { F.from = 'POT'; F.pot = x.slice(4); closeSheet(); });
   F.from = k; closeSheet();
@@ -1283,11 +1310,11 @@ $('qDate').onclick = () => {
 };
 // "Details" opens over the keypad; the real form parts move into the sheet and back, so nothing is lost
 const D_PARTS = ['gBill', 'gPlace', 'gSplit', 'gNote'].map(id => { const n = $(id); return { n, parent: n.parentNode, next: n.nextSibling }; });
-$('qMore').onclick = () => { if (F.type !== 'expense') { sheet(tl('Note', 'โน้ต'), [], '', () => {}, `<input class="note" id="qsNote" autocomplete="off" placeholder="${tl('Optional', 'ไม่บังคับ')}" value="${esc(F.note)}">`); $('qsNote').oninput = ev => { F.note = ev.target.value; }; return; } F.dOpen = true; PAD = false; D_PARTS.forEach(x => $('dSlot').appendChild(x.n)); $('dSheet').hidden = false; renderAdd(); };
+$('qMore').onclick = () => { if (F.type !== 'expense') { sheet(tl('Note', 'โน้ต'), [], '', () => {}, `<input class="note" id="qsNote" autocomplete="off" placeholder="${tl('Optional', 'ไม่บังคับ')}" value="${esc(F.note)}">`); $('qsNote').oninput = ev => { F.note = ev.target.value; }; return; } F.dOpen = true; F.dCatSet = false; PAD = false; D_PARTS.forEach(x => $('dSlot').appendChild(x.n)); $('dSheet').hidden = false; renderAdd(); };
 function closeDetails() {
   if (!F.dOpen) return; flushFriend(); F.dOpen = false; $('dSheet').hidden = true;
   [...D_PARTS].reverse().forEach(x => x.parent.insertBefore(x.n, x.next));
-  if (F.cat && ST.cats.some(c => c.id === F.cat && !c.arch)) F.qcat = F.cat; // a bill or a known shop picks the category
+  if (F.dCatSet && F.cat) F.qcat = ST.cats.some(c => c.id === F.cat && !c.arch) ? F.cat : ''; // only a bill, shop or category picked in the sheet changes the tile (an archived one falls back to the bill's own category)
   renderAdd();
 }
 $('dDone').onclick = closeDetails;
@@ -1336,13 +1363,14 @@ $('save').onclick = () => {
   if (v.warnings.length && Date.now() - (F.warnAt || 0) < 600) return; // ignore a reflex tap right after the warning appears
   if (e.type === 'expense' && e.place && !ST.places.some(p => p.n.toLowerCase() === e.place.toLowerCase()) && !C.isPot(e.from) && !C.isPerson(e.from)) ST.places.unshift({ n: e.place, c: e.cat, s: e.from });
   const wasEdit = F.editingId, back = F.back;
-  const what = e.type === 'transfer' ? tl('Move ', 'โอน ') + `${nm(e.from)} → ${nm(e.to)}` : e.type === 'income' ? tl('Income ', 'รับ ') + cn(e.cat) : cn(e.cat), when = e.date !== ST.today ? ' · ' + dl(e.date) : '';
+  const what = e.type === 'transfer' ? tl('Move ', 'โอน ') + `${nm(e.from)} → ${nm(e.to)}` : e.type === 'income' ? tl('Income ', 'รับ ') + cn(e.cat) : e.type === 'credit' ? tl('Card cash back ', 'เงินคืนเข้าบัตร ') + nm(e.to) : cn(e.cat), when = e.date !== ST.today ? ' · ' + dl(e.date) : '';
   commit(e, { editingId: F.editingId, msg: (wasEdit ? tl('Updated', 'แก้ไขแล้ว') : tl('Saved', 'บันทึกแล้ว')) + ` · ${what} ฿${fm(e.amount)}${when}` });
   F = blankForm(); go(back || (wasEdit ? 'hist' : 'home'));
 };
 
 // ---------- HISTORY ----------
-let HF = 'all', HV = 'compact'; try { HV = localStorage.getItem('hv') || 'compact'; } catch (e) {}
+let HF = 'all', HV = 'compact', HS = 'cur'; // HS: a category filter starts on this pay cycle ('cur') or shows every cycle ('all')
+ try { HV = localStorage.getItem('hv') || 'compact'; } catch (e) {}
 const openMonths = new Set(); // cycle starts shown open in the By cycle view
 function renderHist() {
   seg2($('hv'), [['detail', tl('Detailed', 'ละเอียด')], ['compact', tl('Compact', 'กระชับ')], ['month', tl('By cycle', 'รายรอบ')]], HV, k => { HV = k; try { localStorage.setItem('hv', k); } catch (e) {} $('hfPanel').hidden = true; $('hfBtn').setAttribute('aria-expanded', 'false'); renderHist(); });
@@ -1359,19 +1387,23 @@ function renderHist() {
   if (!all.some(([k]) => k === HF)) HF = 'all';
   const closeF = () => { $('hfPanel').hidden = true; $('hfBtn').setAttribute('aria-expanded', 'false'); };
   for (const id in G) { $(id).innerHTML = G[id].map(([k, l]) => `<button class="chip" aria-pressed="${HF === k}" data-k="${esc(k)}">${esc(l)}</button>`).join('');
-    $(id).querySelectorAll('button').forEach(b => b.onclick = () => { HF = b.dataset.k; closeF(); renderHist(); }); }
+    $(id).querySelectorAll('button').forEach(b => b.onclick = () => { HF = b.dataset.k; if (HF.startsWith('c:')) HS = 'cur'; closeF(); renderHist(); }); }
   $('hfPplW').hidden = !G.hfPpl.length;
   $('hfBtn').onclick = () => { const open = $('hfPanel').hidden; $('hfPanel').hidden = !open; $('hfBtn').setAttribute('aria-expanded', String(open)); };
   const on = HF !== 'all', onL = (all.find(([k]) => k === HF) || [])[1];
   $('hfDot').hidden = !on;
   $('hfPill').innerHTML = on ? `<button class="chip" aria-pressed="true" id="hfClear" aria-label="${esc(tl('Clear filter', 'ล้างตัวกรอง'))}">${esc(onL)} ✕</button>` : '';
-  if (on) $('hfClear').onclick = () => { HF = 'all'; renderHist(); };
+  const scoped = HF.startsWith('c:'), curStart = cyc(ST.today).start;
+  if (scoped) $('hfPill').innerHTML += [['cur', tl('This cycle', 'รอบนี้')], ['all', tl('All cycles', 'ทุกรอบ')]].map(([k, l]) => `<button class="chip" data-hs="${k}" aria-pressed="${HS === k}">${l}</button>`).join('');
+  $('hfPill').querySelectorAll('[data-hs]').forEach(b => b.onclick = () => { HS = b.dataset.hs; renderHist(); });
+  if (on) $('hfClear').onclick = () => { HF = 'all'; HS = 'cur'; renderHist(); };
   const q = $('hq').value.trim().toLowerCase();
   const rows = sorted().filter(e => {
     const sh = (e.shares || []).map(s => s.p);
     if (HF === 'cards' && !(C.isCard(e.from) || C.isCard(e.to))) return false;
     if (HF.startsWith('a:') && !(e.from === HF.slice(2) || e.to === HF.slice(2) || e.acct === HF.slice(2))) return false;
     if (HF.startsWith('c:') && !(e.type === 'expense' && e.cat === HF.slice(2))) return false;
+    if (scoped && HS === 'cur' && e.date < curStart) return false;
     if (HF === 'income' && e.type !== 'income') return false;
     if (HF === 'transfer' && e.type !== 'transfer') return false;
     if (HF === 'waiting' && !(e.shares && C.shareStatus(ST, e.id).some(s => s.left > 0))) return false;
@@ -1387,13 +1419,20 @@ function renderHist() {
   $('mjumpW').hidden = keys.length < 2;
   $('mjump').querySelectorAll('button').forEach(b => b.onclick = () => { closeF(); openMonths.add(b.dataset.k); if (HV === 'month') renderHist(); $('m-' + b.dataset.k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   const spentOf = list => list.filter(e => e.type === 'expense' && !C.isPot(e.from)).reduce((s, e) => s + C.myShare(e), 0);
+  // paid for friends: the part of a split bill that is theirs (comes back later), shown for information, never added to spending
+  const forThem = list => list.filter(e => e.type === 'expense' && e.shares && e.shares.length && !C.isPot(e.from) && !C.isPerson(e.from)).reduce((s, e) => s + e.amount - C.myShare(e), 0);
+  const sumLbl = (list, word) => { const m = spentOf(list), t = forThem(list);
+    if (!m && !t) return tl('no spending', 'ไม่มีรายจ่าย');
+    if (!m) return `${tl('paid for others', 'จ่ายแทน')} ${fm(t)} · ${tl('mine', 'ส่วนฉัน')} 0`;
+    return `${word} −${fm(m)}`; };
+  if (!rows.length && scoped && HS === 'cur') { $('hlist').innerHTML = `<p class="empty">${tl('Nothing in this category this cycle yet.', 'รอบนี้ยังไม่มีรายการในหมวดนี้')}</p><button class="btn ghost" id="hsAll">${tl('See all cycles', 'ดูทุกรอบ')}</button>`; $('hsAll').onclick = () => { HS = 'all'; renderHist(); }; return; }
   if (!rows.length) { $('hlist').innerHTML = `<p class="empty">${ST.entries.length ? tl('No entries match this filter.', 'ไม่มีรายการที่ตรงกับตัวกรองนี้') : tl('No entries yet. Tap + to record your first one.', 'ยังไม่มีรายการ · กด + เพื่อจดรายการแรก')}</p>`; return; }
   if (HV === 'detail') {
     const byD = {}; rows.forEach(e => (byD[e.date] = byD[e.date] || []).push(e));
-    $('hlist').innerHTML = Object.keys(byD).map(d => `<div id="m-${cyc(d).start}" style="scroll-margin-top:56px"><div class="day-h"><span>${dow(d)} ${dly(d)}</span><span class="num">${spentOf(byD[d]) ? '−' + fm(spentOf(byD[d])) : tl('no spending', 'ไม่มีรายจ่าย')}</span></div><div class="ledger detail">${byD[d].map(rowHTML).join('')}</div></div>`).join('');
+    $('hlist').innerHTML = Object.keys(byD).map(d => `<div id="m-${cyc(d).start}" style="scroll-margin-top:56px"><div class="day-h"><span>${dow(d)} ${dly(d)}</span><span class="num">${sumLbl(byD[d], tl('mine', 'ส่วนฉัน'))}</span></div><div class="ledger detail">${byD[d].map(rowHTML).join('')}</div></div>`).join('');
   } else {
     $('hlist').innerHTML = keys.map(k => { const list = byM[k], open = HV === 'compact' || openMonths.has(k);
-      return `<div class="ledger" style="padding:0 14px"><button class="mon" id="m-${k}" data-m="${k}" aria-expanded="${open}" style="scroll-margin-top:56px"><span class="mt"><b>${tl('Cycle', 'รอบ')} ${dl(k)} – ${dl(cyc(k).end)}</b><small>${cyc(k).end.slice(0, 4)} · ${list.length} ${tl('entries', 'รายการ')}</small></span><span class="ms"><span class="num">${spentOf(list) ? tl('spent ', 'จ่าย ') + fm(spentOf(list)) : tl('no spending', 'ไม่มีรายจ่าย')}</span>${HV === 'month' ? '<span class="chev">›</span>' : ''}</span></button>${open ? list.map(rowHTML).join('') : ''}</div>`; }).join('');
+      return `<div class="ledger" style="padding:0 14px"><button class="mon" id="m-${k}" data-m="${k}" aria-expanded="${open}" style="scroll-margin-top:56px"><span class="mt"><b>${tl('Cycle', 'รอบ')} ${dl(k)} – ${dl(cyc(k).end)}</b><small>${cyc(k).end.slice(0, 4)} · ${list.length} ${tl('entries', 'รายการ')}</small></span><span class="ms"><span class="num">${sumLbl(list, tl('mine', 'ส่วนฉัน'))}</span>${HV === 'month' ? '<span class="chev">›</span>' : ''}</span></button>${open ? list.map(rowHTML).join('') : ''}</div>`; }).join('');
     $('hlist').querySelectorAll('.mon').forEach(b => b.onclick = () => { if (HV !== 'month') return; const k = b.dataset.m; openMonths.has(k) ? openMonths.delete(k) : openMonths.add(k); renderHist(); });
   }
   bindRows($('hlist'));
@@ -1446,7 +1485,7 @@ function renderSum() {
       $('cmpList').innerHTML = ids.length ? ids.map(x => { const d = x.a - x.b;
         return `<button type="button" class="cmprow" data-cmp="${esc(x.id)}"><span>${esc(cn(x.id))}</span><span class="num">${fm0(x.a)} <small>${tl('before', 'รอบก่อน')} ${fm0(x.b)}</small></span><b class="num ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d > 0 ? '▲ ' : d < 0 ? '▼ ' : ''}${d ? fm0(Math.abs(d)) : tl('same', 'เท่าเดิม')}</b></button>`; }).join('')
         : `<p class="empty">${tl('No spending in either cycle yet.', 'ยังไม่มีรายจ่ายทั้งสองรอบ')}</p>`;
-      $('cmpList').querySelectorAll('[data-cmp]').forEach(b => b.onclick = () => { HF = 'c:' + b.dataset.cmp; HV = 'month'; openMonths.add(from); openMonths.add(pc.start); go('hist'); }); } }
+      $('cmpList').querySelectorAll('[data-cmp]').forEach(b => b.onclick = () => { HF = 'c:' + b.dataset.cmp; HS = 'all'; HV = 'month'; openMonths.add(from); openMonths.add(pc.start); go('hist'); }); } }
   const cats = ST.cats.filter(c => mine[c.id] || PB.byCat[c.id]);
   $('catList').innerHTML = cats.map(c => { const v = mine[c.id] || 0, b = PB.byCat[c.id] || 0, over = b > 0 && v > b;
     return `<div class="cat ${over ? 'over' : ''}"><span>${esc(L === 'th' ? c.th : c.en)}${c.arch ? ` <span class="pill">${tl('archived', 'เก็บแล้ว')}</span>` : ''}</span><span class="amt num">${fm0(v)} <span class="of">/ ${b ? fm0(b) : '—'}</span></span><span class="track"><i style="width:${b ? Math.min(100, v / b * 100) : (v ? 100 : 0)}%"></i></span></div>`; }).join('') || `<p class="empty">${tl('No spending in this period yet. Tap + to record your first one.', 'ยังไม่มีรายจ่ายในช่วงนี้ · กด + เพื่อจดรายการแรก')}</p>`;
@@ -1926,7 +1965,7 @@ function importBackup(ev) {
     const st = migrate(data && data.app === 'payday-runway' ? data.state : null);
     if (!st) { toast(tl('That file is not a backup from this app.', 'ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอปนี้')); return; }
     if (data.schema > SCHEMA) { toast(tl('This backup is from a newer version. Update the app first.', 'ไฟล์นี้มาจากเวอร์ชันใหม่กว่า อัปเดตแอปก่อน')); return; }
-    const bad = st.entries.find(e => !['expense', 'income', 'transfer', 'buy'].includes(e.type) || !C.isDate(e.date) || !Number.isInteger(e.amount));
+    const bad = st.entries.find(e => !['expense', 'income', 'transfer', 'buy', 'credit'].includes(e.type) || !C.isDate(e.date) || !Number.isInteger(e.amount));
     if (bad) { toast(tl('The backup has a damaged entry. Nothing was changed.', 'ไฟล์สำรองมีรายการเสีย ไม่ได้เปลี่ยนอะไร')); return; }
     if (ev.target.id === 'importFile2') { ST = st; ST.today = localToday(); F = blankForm(); persist(); toast(tl('Backup restored', 'กู้คืนข้อมูลแล้ว')); go('home'); return; }
     $('importInfo').textContent = tl(`Backup from ${typeof data.exportedAt === 'string' ? data.exportedAt.slice(0, 10) : 'an unknown date'} with ${st.entries.length} entries. This replaces everything on this phone.`, `ไฟล์สำรองวันที่ ${typeof data.exportedAt === 'string' ? data.exportedAt.slice(0, 10) : 'ไม่ทราบ'} มี ${st.entries.length} รายการ จะแทนที่ข้อมูลทั้งหมดในเครื่องนี้`);
