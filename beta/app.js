@@ -217,6 +217,8 @@ function label(e) {
   if (e.type === 'expense') return e.place || e.note || cn(e.cat);
   if (e.type === 'income') return `${cn(e.cat)}${e.note ? ' · ' + e.note : ''}`;
   if (e.type === 'credit') return `${tl('Card cash back', 'เงินคืนเข้าบัตร')}${e.note ? ' · ' + e.note : ''}`;
+  // someone paid you back straight onto the card (a friend, or a shop refund): not a bill you paid
+  if (C.isPerson(e.from) && C.isCard(e.to)) return tl(`Repaid to ${acct(e.to)} · ${person(e.from.slice(7))}`, `คืนเข้า${acct(e.to)} · ${person(e.from.slice(7))}`);
   if (C.isCard(e.to)) return tl(`${acct(e.to)} bill payment`, `จ่ายบิล${acct(e.to)}`);
   if (C.isPerson(e.from)) return tl(`${person(e.from.slice(7))} paid you back`, `${person(e.from.slice(7))} คืนเงิน`);
   if (C.isPerson(e.to)) return tl(`Paid ${person(e.to.slice(7))}`, `โอนให้${person(e.to.slice(7))}`);
@@ -228,7 +230,7 @@ function shown(e) {
   if (e.type === 'expense') return { s: -C.myShare(e), cls: '' };
   if (e.type === 'income') return { s: e.amount, cls: 'pos' };
   if (e.type === 'credit') return { s: e.amount, cls: 'move' }; // lowers the card debt, not cash in
-  if (C.isPerson(e.from)) return { s: e.amount, cls: 'pos' };
+  if (C.isPerson(e.from) && !C.isCard(e.to)) return { s: e.amount, cls: 'pos' }; // paid back onto a card: the debt drops, no cash in
   return { s: e.amount, cls: 'move' };
 }
 const money = (e) => { const v = shown(e); if (e.type === 'expense' && e.shares && e.shares.length) return `<span class="num amtcol">−${fm(e.amount)}<small class="myshare">${C.myShare(e) ? `${tl('mine', 'ส่วนฉัน')} ${fm(C.myShare(e))}` : tl('all for them', 'ออกให้ทั้งหมด')}</small></span>`; return v.cls === 'move' ? `<span class="num mv">⇄ ${fm(v.s)}</span>` : `<span class="num ${v.cls}">${v.s > 0 ? '+' : '−'}${fm(Math.abs(v.s))}</span>`; };
@@ -851,6 +853,7 @@ function detailHTML(e) {
   } else {
     if (e.type === 'credit') { const s = C.cardStatementOf(ST, e.to, e.date); ev.push({ at: e.date, ok: 1, k: tl('Card cash back', 'เงินคืนเข้าบัตร'), v: `${D(e.date)} · ${tl(`${acct(e.to)} owes ฿${fm(e.amount)} less`, `ยอด${acct(e.to)}ลดลง ฿${fm(e.amount)}`)} · ${tl('bill', 'บิลรอบ')} ${D(s.close)}` }); }
     else if (e.type === 'buy') ev.push({ at: e.date, ok: 1, k: tl('Bought', 'ซื้อ'), v: `${D(e.date)} · ${esc(e.name)} ${tl('with', 'ด้วยเงินใน')} ${esc(acct(e.acct))} ฿${fm(e.amount)} · ${tl('balance unchanged', 'ยอดเงินไม่เปลี่ยน')}` });
+    else if (C.isPerson(e.from) && C.isCard(e.to)) { const s = C.cardStatementOf(ST, e.to, e.date); ev.push({ at: e.date, ok: 1, k: tl(`Repaid to ${acct(e.to)}`, `คืนเข้า${acct(e.to)}`), v: `${D(e.date)} · ${tl(`${acct(e.to)} owes ฿${fm(e.amount)} less`, `ยอด${acct(e.to)}ลดลง ฿${fm(e.amount)}`)} · ${tl('bill', 'บิลรอบ')} ${D(s.close)}` }); }
     else ev.push({ at: e.date, ok: 1, k: C.isPerson(e.from) ? tl('Friend paid back', 'เพื่อนคืนเงิน') : e.type === 'income' ? tl('Received', 'ได้รับ') : tl('Moved', 'โอน'), v: `${D(e.date)} · ${e.type === 'income' ? acct(e.to) : acct(e.from) + ' → ' + acct(e.to)} ฿${fm(e.amount)}` });
   }
   ev.sort((a, b) => (!!a.wait - !!b.wait) || String(a.at).localeCompare(String(b.at)));
