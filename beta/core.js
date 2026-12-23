@@ -16,6 +16,8 @@
               shares = what friends owe you back; your own spend is amount - shares
               bill = id of the monthly bill (state.bills) this pays
      income   {date, amount, to, cat, note?}           to = an asset or person:<name> (they owe you)
+     credit   {date, amount, to, note?}                to = a card: cash back / points paid onto the card.
+              Lowers what you owe, counts in the statement its date falls in, and is never income.
      transfer {date, amount, from, to, tag?, note?}    moves money; to CARD = card payment;
               from person:X = X paid you back; to person:X = you paid X
 */
@@ -145,6 +147,8 @@
       if (isCard(e.from)) throw new Error('transfer from a card is not supported');
       add(e.from, -e.amount);
       add(e.to, isCard(e.to) ? -e.amount : e.amount);
+    } else if (e.type === 'credit') {
+      add(e.to, -e.amount); // the bank lowers the card debt; no cash moves
     }
   }
 
@@ -153,7 +157,7 @@
     const errors = [], warnings = [];
     const err = (code, msg) => errors.push({ code, msg });
     const warn = (code, msg) => warnings.push({ code, msg });
-    if (!['expense', 'income', 'transfer', 'buy'].includes(e.type)) err('type', 'Unknown entry type');
+    if (!['expense', 'income', 'transfer', 'buy', 'credit'].includes(e.type)) err('type', 'Unknown entry type');
     if (!isDate(e.date)) err('date', 'Enter a real date');
     if (!Number.isInteger(e.amount) || e.amount <= 0) err('amount', 'Amount must be more than 0');
     if (e.amount > 100000000) err('amount', 'Amount is larger than 1,000,000 baht. Check for an extra zero.');
@@ -192,6 +196,10 @@
     if (e.type === 'expense' && e.settle && isPerson(e.from) && (before[e.from] || 0) - e.amount < 0)
       err('repay', `${e.from.slice(7)} only owes you ${baht(Math.max(0, before[e.from] || 0))}`);
     if (e.type === 'income' && !known(e.to)) err('to', 'Choose where the money went');
+    if (e.type === 'credit') {
+      if (!isCard(e.to) || !known(e.to)) err('to', 'Choose the card');
+      else if (after[e.to] < 0) err('card', `That is more than you owe on the card (${baht(Math.max(0, before[e.to] || 0))})`);
+    }
     if (e.type === 'transfer') {
       if (!known(e.from) || isCard(e.from)) err('from', 'Choose where the money came from');
       if (!(known(e.to))) err('to', 'Choose where the money went');
@@ -234,10 +242,19 @@
       if (!map.has(k)) map.set(k, { close: k, due: cardStatementOf(state, card, k).due, card, total: 0, paid: 0, entries: [] });
       map.get(k).total += v;
     }
+    // credits (cash back, points) lower the statement whose dates contain them
+    for (const e of state.entries) {
+      if (e.type !== 'credit' || e.to !== card || e.pre || e.off || (asOf && e.date > asOf)) continue;
+      const st = cardStatementOf(state, card, e.date);
+      if (!map.has(st.close)) map.set(st.close, { ...st, card, total: 0, paid: 0, entries: [] });
+      map.get(st.close).total -= e.amount;
+    }
     const list = [...map.values()].sort((a, b) => a.close.localeCompare(b.close));
     // payments settle the oldest statement first
     let pay = state.entries.filter(e => e.type === 'transfer' && e.to === card && !e.pre && !e.off && (!asOf || e.date <= asOf))
       .reduce((s, e) => s + e.amount, 0);
+    // a credit bigger than its statement's purchases lowers what is still owed, oldest statement first, like a payment
+    for (const s of list) if (s.total < 0) { pay -= s.total; s.total = 0; }
     for (const s of list) { const p = Math.min(pay, s.total); s.paid = p; pay -= p; }
     for (const s of list) {
       s.remaining = s.total - s.paid;
