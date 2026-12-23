@@ -199,6 +199,8 @@ function renamePerson(a, b) {
   if ((ST.refunds || {})[a]) { ST.refunds = { ...ST.refunds, [b]: ST.refunds[a] }; delete ST.refunds[a]; }
   persist();
 }
+// "KTC" -> "บัตร KTC"; a name that already says card is left alone
+const cardLbl = k => { const n = acct(k); return /^บัตร|card/i.test(n) ? n : tl(`${n} card`, `บัตร ${n}`); };
 function acct(a) {
   const x = acctOf(a) || cardCfg(a); if (x && x.n) return x.n;
   if (a === 'SCB') return 'SCB'; if (a === 'KPLUS') return 'K+'; if (a === 'DIME') return 'Dime';
@@ -590,8 +592,8 @@ function wallet() {
     // the same two numbers the bank's card app shows: the bill to pay, and what is not billed yet
     const sub = [...billed.map(s => tl(`Bill ฿${fm(s.remaining)} · pay by ${dl(s.due)}`, `บิล ฿${fm(s.remaining)} · ครบ ${dl(s.due)}`)),
       tl(`Not billed ฿${fm(openAmt)}<br>closes ${dl(nx.close)}`, `ยังไม่ออกบิล ฿${fm(openAmt)}<br>สรุปยอด ${dl(nx.close)}`)].join('<br>');
-    return wr('cards', 'i-card', acct(k), sub, fm(cardOwed(k)), cardOwed(k) > 0 ? 'neg' : ''); }).join('');
-  document.querySelectorAll('#s-wallet [data-hf]').forEach(x => x.onclick = () => { if (x.dataset.hf.startsWith('a:')) return openAcct(x.dataset.hf.slice(2)); HF = x.dataset.hf; go('hist'); });
+    return wr('a:' + k, 'i-card', acct(k), sub, fm(cardOwed(k)), cardOwed(k) > 0 ? 'neg' : ''); }).join('');
+  document.querySelectorAll('#s-wallet [data-hf]').forEach(x => x.onclick = () => { if (x.dataset.hf.startsWith('a:') && !C.isCard(x.dataset.hf.slice(2))) return openAcct(x.dataset.hf.slice(2)); HF = x.dataset.hf; go('hist'); });
   // loans on bills
   const loans = (ST.bills || []).map(bl => ({ bl, x: C.loanStatus(ST, bl, ST.today) })).filter(o => o.x);
   $('wLoanSec').hidden = !loans.length;
@@ -1380,15 +1382,17 @@ function renderHist() {
   const since = C.addDays(ST.today, -90), hid = ST.hiddenPeople || [];
   const recent = persons.filter(p => !hid.includes(p) && ST.entries.some(e => e.date >= since && ((e.shares || []).some(s => s.p === p) || e.from === 'person:' + p || e.to === 'person:' + p)));
   const G = {
-    hfType: [['all', tl('All', 'ทั้งหมด')], ['income', tl('Income', 'รายรับ')], ['transfer', tl('Moves', 'โอน')], ['waiting', tl('Waiting refund', 'รอคืน')], ...(liveCards().length || HF === 'cards' ? [['cards', tl('Cards', 'บัตร')]] : []), ...(HF.startsWith('c:') ? [[HF, cn(HF.slice(2))]] : [])],
-    hfAcct: [...new Set([...liveAccts(), ...(HF.startsWith('a:') ? [HF.slice(2)] : [])])].map(k => ['a:' + k, acct(k)]),
+    hfType: [['all', tl('All', 'ทั้งหมด')], ['income', tl('Income', 'รายรับ')], ['transfer', tl('Moves', 'โอน')], ['waiting', tl('Waiting refund', 'รอคืน')], ...(HF.startsWith('c:') ? [[HF, cn(HF.slice(2))]] : [])],
+    hfAcct: [...new Set([...liveAccts(), ...(HF.startsWith('a:') && !C.isCard(HF.slice(2)) ? [HF.slice(2)] : [])])].map(k => ['a:' + k, acct(k)]),
+    // cards get their own row, apart from the accounts: a card is money owed, not money you have
+    hfCard: [...new Set([...liveCards(), ...(HF.startsWith('a:') && C.isCard(HF.slice(2)) ? [HF.slice(2)] : [])])].map(k => ['a:' + k, cardLbl(k)]),
     hfPpl: [...new Set([...recent, ...(HF.startsWith('p:') ? [HF.slice(2)] : [])])].map(p => ['p:' + p, person(p)]) };
   const all = Object.values(G).flat();
   if (!all.some(([k]) => k === HF)) HF = 'all';
   const closeF = () => { $('hfPanel').hidden = true; $('hfBtn').setAttribute('aria-expanded', 'false'); };
-  for (const id in G) { $(id).innerHTML = G[id].map(([k, l]) => `<button class="chip" aria-pressed="${HF === k}" data-k="${esc(k)}">${esc(l)}</button>`).join('');
+  for (const id in G) { $(id).innerHTML = G[id].map(([k, l]) => `<button class="chip${id === 'hfCard' ? ' cardchip' : ''}" aria-pressed="${HF === k}" data-k="${esc(k)}">${esc(l)}</button>`).join('');
     $(id).querySelectorAll('button').forEach(b => b.onclick = () => { HF = b.dataset.k; if (HF.startsWith('c:')) HS = 'cur'; closeF(); renderHist(); }); }
-  $('hfPplW').hidden = !G.hfPpl.length;
+  $('hfPplW').hidden = !G.hfPpl.length; $('hfCardW').hidden = !G.hfCard.length;
   $('hfBtn').onclick = () => { const open = $('hfPanel').hidden; $('hfPanel').hidden = !open; $('hfBtn').setAttribute('aria-expanded', String(open)); };
   const on = HF !== 'all', onL = (all.find(([k]) => k === HF) || [])[1];
   $('hfDot').hidden = !on;
