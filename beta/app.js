@@ -467,7 +467,7 @@ function planLeft(pay) {
 function makeLeft(pay) {
   const got = C.salaryProgress(ST, { pay, IN: ST.salaryTo, OUT: ST.spendTo, pots: ST.pots.filter(p => !p.arch).map(p => p.id) });
   const mine = new Set(Object.values(got.pots).flat().map(e => e.id)), bal = C.balances({ ...ST, entries: ST.entries.filter(e => !mine.has(e.id)) });
-  const list = ST.pots.filter(p => !p.arch).map(p => ({ p, amt: monthly(p, bal['pot:' + p.id] || 0, pay) - (got.pots[p.id] || []).reduce((a, e) => a + e.amount, 0) })).filter(x => x.amt > 0);
+  const PP = C.planFor(ST, pay).pots, list = ST.pots.filter(p => !p.arch).map(p => ({ p, amt: (PP[p.id] || 0) - (got.pots[p.id] || []).reduce((a, e) => a + e.amount, 0) })).filter(x => x.amt > 0);
   return { list, n: list.length, total: list.reduce((t, x) => t + x.amt, 0) };
 }
 // the cycle before this one, when it had entries and was never closed or skipped
@@ -1689,7 +1689,7 @@ function renderCyclePlan() {
   const start = planPay(), c = cyc(start), P = C.planFor(ST, start), ov = (ST.cyclePlans || {})[start] || {}, ovc = ov.cats || {};
   const PD = C.planFor({ ...ST, pots: ST.pots.map(p => { const q = { ...p }; delete q.once; return q; }) }, start); // defaults, without this-cycle amounts
   const bal = C.balances(ST), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
-  const pots = ST.pots.filter(p => !p.arch && p.id !== 'cashflow'), cats = ST.cats.filter(x => !x.arch);
+  const pots = [...ST.pots.filter(p => !p.arch && p.id !== 'cashflow'), ...ST.pots.filter(p => p.id === 'cashflow')], cats = ST.cats.filter(x => !x.arch); // Cash flow last: an amount to keep from the start, 0 is fine
   const bills = (ST.bills || []).filter(b => !C.isPot(b.from));
   const v = n => n / 100;
   { const nx = start > ST.today, f = document.querySelector('#s-plan .cpfold > summary'); if (f) f.textContent = nx ? tl('Next cycle: budgets, bills, pockets ›', 'แผนรอบหน้า: งบ บิล กอง (ดู/แก้) ›') : tl('This cycle: budgets, bills, pockets ›', 'แผนรอบนี้: งบ บิล กอง (ดู/แก้) ›'); }
@@ -1704,7 +1704,7 @@ function renderCyclePlan() {
     <div class="assign" id="cpAssign"></div>
     <div class="sec"><h2><span class="h">${tl('Save to MAKE', 'โอนเก็บ MAKE ต้นรอบ')}</span><span class="num" id="cpPotSum">฿${fm0(sum(P.pots))}</span></h2><div class="ledger">
       ${pots.map(p => { const over = !!(p.once && p.once.pay === start), d = PD.pots[p.id] || 0;
-        return `<div class="ln"><span class="k">${esc(pn(p))}<small>${esc(potLine(p, bal['pot:' + p.id] || 0, start, C.leftToAssign(ST, start) < 0))}${over ? ' · ' + tl(`Default ${fm0(d)}`, `ค่าตั้งต้น ${fm0(d)}`) : ''}</small></span>
+        return `<div class="ln"><span class="k">${esc(pn(p))}<small>${p.id === 'cashflow' ? tl('Keep leftover from the start · 0 is fine · what is left at close still comes here', 'เก็บเงินเหลือตั้งแต่ต้นรอบ · ใส่ 0 ได้ · ที่เหลือตอนปิดรอบยังเข้ากองนี้') : esc(potLine(p, bal['pot:' + p.id] || 0, start, C.leftToAssign(ST, start) < 0))}${over ? ' · ' + tl(`Default ${fm0(d)}`, `ค่าตั้งต้น ${fm0(d)}`) : ''}</small></span>
         <span class="pin"><span class="row">${over ? `<button type="button" class="was" data-usedefp="${esc(p.id)}" aria-label="${tl('Use default', 'ใช้ค่าตั้งต้น')} ${fm0(d)}">↺ ${fm0(d)}</button>` : ''}<input class="field${over ? ' ch' : ''}" type="number" inputmode="decimal" min="0" step="0.01" data-pp="${esc(p.id)}" value="${P.pots[p.id] ? v(P.pots[p.id]) : ''}" placeholder="0" aria-label="${esc(pn(p))}"></span>
         ${over ? `<button type="button" class="mkdef" data-mkdefp="${esc(p.id)}">${tl('Make default', 'ตั้งเป็นค่าตั้งต้น')}</button>` : ''}</span></div>`; }).join('') || `<div class="ln"><span class="k">${tl('No pockets yet', 'ยังไม่มีกอง')}</span></div>`}</div></div>
     <div class="sec"><h2><span class="h">${tl('Monthly bills', 'บิลประจำ')}</span><span class="num">฿${fm0(P.bills)}</span></h2><div class="ledger">
@@ -1766,7 +1766,7 @@ function renderPlan() {
   // pocket amounts from balances before this payday's own pocket moves, so recording one never changes the targets
   const mine = new Set(Object.values(got.pots).flat().map(e => e.id));
   const bal = C.balances({ ...ST, entries: ST.entries.filter(e => !mine.has(e.id)) });
-  const list = ST.pots.filter(p => !p.arch).map(p => ({ p, plan: monthly(p, bal['pot:' + p.id] || 0, pay), got: sumE(got.pots[p.id] || []) })).filter(x => x.plan > 0 || x.got > 0);
+  const PP = C.planFor(ST, pay).pots, list = ST.pots.filter(p => !p.arch).map(p => ({ p, plan: PP[p.id] || 0, got: sumE(got.pots[p.id] || []) })).filter(x => x.plan > 0 || x.got > 0);
   const toPots = list.reduce((s, x) => s + x.plan, 0);
   const end = cyc(pay).end.slice(0, 7);
   const keepB = IN === OUT ? [] : (ST.bills || []).filter(b => b.from === IN && !(b.paidUntil && end <= b.paidUntil) && !(b.until && end > b.until));
