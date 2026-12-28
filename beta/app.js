@@ -451,10 +451,10 @@ function home() {
 function billDue(x) { if (!x.day) return ''; const c = cyc(ST.today);
   const on = ym => { const [y, m] = ym.split('-').map(Number), last = new Date(y, m, 0).getDate(); return `${ym}-${String(Math.min(x.day, last)).padStart(2, '0')}`; };
   let d = on(c.start.slice(0, 7)); if (d < c.start) d = on(C.addMonths(c.start.slice(0, 7), 1)); return d <= c.end ? d : ''; }
-function payBill(x) { const amount = ((x.left || x.amount) / 100).toFixed(2);
+function payBill(x, back) { const amount = ((x.left || x.amount) / 100).toFixed(2);
   F = x.to ? { ...blankForm(), type: 'transfer', bill: x.id, tFrom: x.from, tTo: x.to, amount }
     : { ...blankForm(), type: 'expense', bill: x.id, cat: x.cat, amount, ...(C.isPot(x.from) ? { from: 'POT', pot: x.from.slice(4) } : { from: x.from }) };
-  go('add'); }
+  if (back) { F.back = back; F.fromPlan = true; } go('add'); }
 // the salary-plan lines not fully recorded yet (after the salary itself is in)
 function planLeft(pay) {
   const IN = ST.salaryTo, OUT = ST.spendTo, out = [], got = C.salaryProgress(ST, { pay, IN, OUT }), end = cyc(pay).end.slice(0, 7);
@@ -1008,7 +1008,7 @@ function seg(el, items, cur, onPick) {
 }
 function renderAdd() {
   $('addTitle').textContent = F.editingId ? tl('Edit entry', 'แก้ไขรายการ') : tl('New entry', 'จดรายการ');
-  $('cancelEdit').hidden = !F.editingId;
+  { const ce = $('cancelEdit'); ce.hidden = !F.editingId && F.back !== 'plan'; const [en, th] = F.editingId ? ['Cancel', 'ยกเลิก'] : ['‹ Back to plan', '‹ กลับไปแผน']; ce.dataset.en = en; ce.dataset.th = th; ce.textContent = tl(en, th); }
   seg($('etype'), [['expense', tl('Spend', 'จ่าย')], ['income', tl('Income', 'รับ')], ['transfer', tl('Move', 'โอน')]], F.type, k => { if (k !== F.type && !F.fromPlan) { F.amount = ''; PADFRESH = false; } F.type = k; F.picked = true; }); // a new tab starts empty so an amount can't slip into the wrong kind
   // a new spend starts on the keypad; editing, income, moves and "more details" use the full form
   const quick = (!F.editingId || (F.type === 'transfer' && F.tTo === BUY)) && !F.full;
@@ -1753,7 +1753,7 @@ function renderCyclePlan() {
   $('cyclePlan').querySelectorAll('[data-usedefp]').forEach(b => b.onclick = () => { const p = ST.pots.find(x => x.id === b.dataset.usedefp); delete p.once;
     done(); toast(tl(`${pn(p)}: back to the default`, `${pn(p)} ใช้ค่าตั้งต้นแล้ว`)); });
   $('cpBills').onclick = () => { go('set'); openFold('Monthly must-pay bills'); };
-  $('cyclePlan').querySelectorAll('[data-bpay]').forEach(b => b.onclick = () => { const x = C.billStatus(ST, ST.today).find(y => y.id === b.dataset.bpay); if (x) payBill(x); });
+  $('cyclePlan').querySelectorAll('[data-bpay]').forEach(b => b.onclick = () => { const x = C.billStatus(ST, ST.today).find(y => y.id === b.dataset.bpay); if (x) payBill(x, 'plan'); });
   $('cyclePlan').querySelectorAll('[data-bsee]').forEach(b => b.onclick = () => startEdit(+b.dataset.bsee, 'plan'));
 }
 function renderPlan() {
@@ -1775,7 +1775,7 @@ function renderPlan() {
     if (!n.hidden) { n.innerHTML = `${tl(`Close the cycle ${dl(pv.start)} – ${dl(pv.end)} first, so its leftover is not mixed into this salary.`, `ปิดรอบ ${dl(pv.start)} – ${dl(pv.end)} ก่อน เงินที่เหลือจะได้ไม่ปนกับเงินเดือนใหม่`)} <button type="button" class="btn link" id="planOldGo">${tl('Close it ›', 'ไปปิดรอบ ›')}</button>`; $('planOldGo').onclick = () => { go('home'); setTimeout(() => $('endCard').scrollIntoView({ block: 'center' }), 50); }; } }
   $('planSub').textContent = (pay > ST.today ? tl('Next payday ', 'เงินเดือนรอบหน้า ') : tl('Payday ', 'เงินเดือนวันที่ ')) + dly(pay);
   $('planHint').textContent = tl('Move the money in your bank app, then record it with + (or tap Record here). Lines tick themselves.', 'โอนในแอปธนาคารก่อน แล้วจดด้วยปุ่ม + (หรือกด "จด" ตรงนี้) · บรรทัดจะติ๊กเอง');
-  const open = f => { F = { ...blankForm(), date: when, fromPlan: true, ...f }; go('add'); };
+  const open = f => { F = { ...blankForm(), date: when, fromPlan: true, back: 'plan', ...f }; go('add'); };
   const L0 = [{ t: tl(`Salary into ${inN}`, `เงินเดือนเข้า ${inN}`), plan: SAL, got: got.salary,
       rec: amt => open({ type: 'income', incCat: 'salary', to: IN, amount: (amt / 100).toFixed(2) }) }];
   const SALr = sumE(got.salary) || SAL; // once the salary is recorded, move what really arrived
