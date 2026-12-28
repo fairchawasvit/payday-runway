@@ -1119,7 +1119,7 @@ mo.open = !!(F.more || F.place.trim() || F.note.trim() || F.split.length);
   $('save').disabled = !v.ok;
   const W = v.ok && v.warnings.length; $('save').classList.toggle('warnbtn', !!W);
   $('warnBack').hidden = !(W && F.fromWarn && !F.editingId);
-  $('save').textContent = W ? (F.editingId ? tl(`Yes, save changes ฿${fm(e.amount)}`, `ใช่ บันทึกการแก้ไข ฿${fm(e.amount)}`) : e.type === 'income' && e.cat === 'salary' ? tl(`Yes, record salary again ฿${fm(e.amount)}`, `ใช่ จดเงินเดือนซ้ำ ฿${fm(e.amount)}`) : tl(`Yes, save ฿${fm(e.amount)}`, `ใช่ บันทึก ฿${fm(e.amount)}`)) : F.editingId ? tl('Save changes', 'บันทึกการแก้ไข') : tl('Save entry', 'บันทึก');
+  $('save').textContent = W ? (F.editingId ? tl(`Yes, save changes ฿${fm(e.amount)}`, `ใช่ บันทึกการแก้ไข ฿${fm(e.amount)}`) : v.warnings.some(x => /^Salary .+ is already recorded this cycle/.test(x.msg)) ? tl(`Yes, record salary again ฿${fm(e.amount)}`, `ใช่ จดเงินเดือนซ้ำ ฿${fm(e.amount)}`) : tl(`Yes, save ฿${fm(e.amount)}`, `ใช่ บันทึก ฿${fm(e.amount)}`)) : F.editingId ? tl('Save changes', 'บันทึกการแก้ไข') : tl('Save entry', 'บันทึก');
   if (!v.ok && !(e.amount > 0)) $('save').textContent = tl('Enter an amount first', 'ใส่จำนวนเงินก่อน');
 }
 $('amt').oninput = ev => { F.amount = ev.target.value; F.confirmed = false; renderAdd(); $('amt').focus(); };
