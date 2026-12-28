@@ -482,7 +482,7 @@
     for (const c of state.cats || []) if (!c.arch) cats[c.id] = Math.max(0, (ovc[c.id] != null ? ovc[c.id] : (c.b || 0)) - (viaBill[c.id] || 0));
     // same amount the transfer checklist uses: monthly, else legacy fixed, else what the goal needs
     const bal = (state.pots || []).some(p => !p.monthly && (p.fixed || p.goal)) ? balances(state, { asOf: addDays(cycleStart, -1) }) : {};
-    for (const p of state.pots || []) if (!p.arch && p.id !== 'cashflow') pots[p.id] = p.monthly || (p.fixed || p.goal ? potPlan(p, bal['pot:' + p.id] || 0, cycleStart).amount : 0);
+    for (const p of state.pots || []) if (!p.arch && p.id !== 'cashflow') pots[p.id] = p.once && p.once.pay === cycleStart ? p.once.v : p.monthly || (p.fixed || p.goal ? potPlan(p, bal['pot:' + p.id] || 0, cycleStart).amount : 0);
     const bills = (state.bills || []).reduce((s, b) => s + (live(b) ? b.amount : 0), 0);
     return { salary: ov.salary != null ? ov.salary : (state.salary || 0), cats, pots, bills, viaBill };
   }
