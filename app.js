@@ -14,7 +14,7 @@ const DEN = ['Su','Mo','Tu','We','Th','Fr','Sa'], DTH = ['อา','จ','อ','�
 const MN = () => (L === 'th' ? MTH : MEN);
 const fm = s => (s / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmS = s => (s < 0 ? '−฿' : '฿') + fm(Math.abs(s)); // one minus style everywhere: −฿1,000.00
-const fm0 = s => Math.round(s / 100).toLocaleString('en-US');
+const fm0 = fm; // the owner wants real money everywhere: 533.93, never 534
 const dl = d => { const [, m, dd] = d.split('-').map(Number); return `${dd} ${MN()[m - 1]}`; };
 const dly = d => `${dl(d)} ${d.slice(0, 4)}`;
 const dow = d => { const [y, m, dd] = d.split('-').map(Number); return (L === 'th' ? DTH : DEN)[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
@@ -1681,8 +1681,8 @@ function paintOv(pay, sal, recorded, cats, potMap) {
     <div class="r"><span>${tl(`Bills (${BL.filter(on).length})`, `บิล (${BL.filter(on).length} รายการ)`)}</span><span class="num">−${fm0(P.bills)}</span></div>${BL.length ? `<div class="d">${billD}</div>` : ''}
     <button type="button" class="r" id="povCats"><span>${tl('Category budgets', 'งบใช้จ่ายตามหมวด')}<small>${tl('Tap to see each ›', 'แตะดูทีละหมวด ›')}</small></span><span class="num">−${fm0(cats)}</span></button>
     <div class="r"><span>${tl('Into MAKE pockets', 'โอนเข้ากอง MAKE')}</span><span class="num">−${fm0(potSum)}</span></div>${pots.length ? `<div class="d">${pots.map(p => `${esc(pn(p))} ${fm0(potMap[p.id])}`).join(' · ')}</div>` : ''}
-    <div class="r tot"><span>${tl('Left → Cash flow at cycle close', 'เหลือ → เก็บเข้า Cash flow ตอนปิดรอบ')}</span><b class="num ${left < 0 ? 'neg' : 'okc'}">${left < 0 ? '−' : ''}${fm0(Math.abs(left))}</b></div>
-    ${left < 0 ? `<p class="warnp">⚠ ${tl(`Plan is ฿${fm0(-left)} over the salary · lower a budget or a pocket first`, `แผนเกินเงินเดือน ${fm0(-left)} · ลดงบหมวดหรือยอดกองก่อน`)}</p>` : ''}`;
+    ${left < 0 ? `<div class="short"><div class="r"><span>${tl('Short · plan is over the salary', 'ขาด · แผนเกินเงินเดือน')}</span><b class="num">฿${fm0(-left)}</b></div><p>${tl(`Lower a budget or a pocket so the total stays within ${fm0(sal)}`, `ลดงบหมวดหรือยอดกองให้รวมกันไม่เกิน ${fm0(sal)}`)}</p></div>`
+      : `<div class="r tot"><span>${tl('Left → Cash flow at cycle close', 'เหลือ → เก็บเข้า Cash flow ตอนปิดรอบ')}</span><b class="num okc">${fm0(left)}</b></div>`}`;
   $('povCats').onclick = () => { const f = document.querySelector('#s-plan .cpfold'); if (!f) return; f.open = true; setTimeout(() => $('cpCats').scrollIntoView({ block: 'start' }), 30); };
 }
 function renderCyclePlan() {
