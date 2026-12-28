@@ -334,6 +334,28 @@ function home() {
     { const n = m >= 0 && !closedH && $('perDay').querySelector('.num'); if (n) n.textContent = `฿${fm0(day0)}`; }
     el.innerHTML = m >= 0 ? `<span>${tl('Spent today', 'วันนี้ใช้ไป')} <b class="num">฿${fm0(spentToday)}</b></span><span>${left >= 0 ? tl('left today', 'เหลือของวันนี้') + ` <b class="num">฿${fm0(left)}</b>` : tl('over today by', 'เกินของวันนี้') + ` <b class="num">฿${fm0(-left)}</b>`}</span>` : '';
     el.hidden = m < 0 || closedH; }
+  { // payday before the salary is recorded: say "waiting", not a red minus; afterwards always show how the main number is made
+    const wait = ST.setupDone && waitPay, sal = C.planFor(ST, cyc.start).salary, sb = $('heroSal'), hc = $('heroCalc');
+    sb.hidden = !wait;
+    if (wait) {
+      const lb = $('heroLbl'); lb.dataset.en = 'Payday · salary not recorded yet'; lb.dataset.th = 'วันเงินเดือนเข้า · ยังไม่ได้จด'; lb.textContent = tl(lb.dataset.en, lb.dataset.th);
+      $('avail').previousElementSibling.textContent = tl('Waiting ฿', 'รอ ฿'); $('avail').textContent = fm(sal); $('avail').closest('.big').classList.remove('neg');
+      $('heroBind').hidden = true; $('heroPull').hidden = true; $('perDay').innerHTML = ''; $('todaySpent').hidden = true;
+      $('heroWhy').hidden = false; $('heroWhy').innerHTML = `<span>${esc(tl(`Once recorded, this cycle can spend ฿${fm(ovH.left)} (budgets included)`, `จดแล้ว รอบนี้จะใช้ได้ ฿${fm(ovH.left)} (รวมงบหมวด)`))}</span>`;
+      sb.textContent = tl(`Record salary ฿${fm(sal)}`, `จดเงินเดือน ฿${fm(sal)}`);
+      sb.onclick = () => { F = { ...blankForm(), type: 'income', incCat: 'salary', to: ST.salaryTo, amount: (sal / 100).toFixed(2), picked: true }; go('add'); };
+    }
+    const showC = ST.setupDone && !wait && !closedH; hc.hidden = !showC;
+    if (showC) {
+      if (byCycle && cl >= 0) $('heroBind').hidden = true; // the lines below say it
+      const inn = ovH.salary + ovH.extra + ovH.drew, row = (k, v, cls = '') => `<div class="${cls}"><span>${k}</span><span class="num">${v}</span></div>`;
+      hc.innerHTML = row(ovH.extra || ovH.drew ? tl('In (salary + other)', 'รับ (เงินเดือน + อื่นๆ)') : tl('In (salary)', 'รับ (เงินเดือน)'), fm(inn))
+        + (ovH.bills ? row(tl('− bills', '− บิล'), fm(ovH.bills)) : '') + (ovH.pots ? row(tl('− to pockets', '− เข้ากอง'), fm(ovH.pots)) : '')
+        + (ovH.invest ? row(tl('− invested', '− ลงทุน'), fm(ovH.invest)) : '') + row(tl('− spent so far', '− ใช้ไปแล้ว'), fm(ovH.spend))
+        + row(tl('= this cycle can still spend', '= รอบนี้ใช้ได้อีก'), (cl < 0 ? '−' : '') + fm(Math.abs(cl)), 't')
+        + (m !== cl ? `<p>${tl(`The number above is lower: money in accounts can pay ฿${fm(r.safe)}`, `เลขด้านบนน้อยกว่า เพราะเงินในบัญชีจ่ายได้แค่ ฿${fm(r.safe)}`)}</p>` : '');
+    }
+  }
   // how far through the cycle we are
   const span = C.daysBetween(cyc.start, cyc.end) + 1, gone = C.daysBetween(cyc.start, ST.today) + 1;
 

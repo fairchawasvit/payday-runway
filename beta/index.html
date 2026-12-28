@@ -382,7 +382,7 @@ nav.bar .add svg{width:24px;height:24px;stroke-width:2.2}
 .runway .day.pay{color:#6fe0ad}.runway .day.pay i{border-color:#6fe0ad}
 .runway .day i{background:rgba(255,255,255,.12)}
 .runway .perday,.runway details.why{border-color:rgba(255,255,255,.14)}
-.runway .big.neg{color:#ff9b85}
+.runway .big.neg{color:#ff9b85}.runway .hcalc{margin:6px 0 10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14);font-size:13px;line-height:1.75;color:rgba(255,255,255,.85)}.runway .hcalc>div{display:flex;justify-content:space-between;gap:10px}.runway .hcalc .t{font-weight:700;color:#fff;border-top:1px solid rgba(255,255,255,.14);margin-top:2px;padding-top:2px}.runway .hcalc p{margin:4px 0 0;font-size:12px;color:#f4c37a}.runway .btn.heroSal{width:100%;margin:12px 0 4px;background:var(--accent,#c27a1e);color:#fff;border:0;min-height:48px;font-weight:600;font-size:15px}
 .why #calc .ln{border-color:rgba(255,255,255,.1)}.why #calc .k,.why #calc .k small{color:rgba(255,255,255,.7)}.why #calc .neg{color:#ffad99}.why #calc .ln.sum .k{color:#fff}
 .sico{width:34px;height:34px;border-radius:10px;background:var(--raise);display:grid;place-items:center;color:var(--ink-2);flex:none;margin-right:12px}
 .stxt{flex:1;display:flex;flex-direction:column;min-width:0}.stxt .ssub{font-size:13px;font-weight:400;color:var(--ink-3)}
@@ -796,8 +796,10 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <div class="label" id="heroLbl" data-en="Left to spend this cycle" data-th="รอบนี้ใช้ได้อีก">Left to spend this cycle</div>
       <div class="big num"><small>฿</small><span id="avail"></span></div>
       <p class="bind" id="heroBind" hidden></p>
+      <div class="hcalc" id="heroCalc" hidden></div>
       <div class="rrow"><span id="perDayLbl"></span><span id="perDay"></span></div>
       <p class="herowhy" id="heroWhy" hidden></p>
+      <button type="button" class="btn heroSal" id="heroSal" hidden></button>
       <button type="button" class="btn ghost pullbtn" id="heroPull" hidden data-en="Take it from a pocket" data-th="ดึงจากกองไหน?">Take it from a pocket</button>
       <details class="why" id="why"><summary data-en="Other numbers" data-th="ตัวเลขอื่น">Other numbers</summary><div id="calc"></div></details>
     </div>
