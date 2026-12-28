@@ -1748,6 +1748,7 @@ function renderCyclePlan() {
     if (x === (PD.pots[p.id] || 0)) delete p.once; else p.once = { pay: start, v: x }; done(); }); // this cycle only; Make default keeps it
   $('cyclePlan').querySelectorAll('[data-mkdefp]').forEach(b => b.onclick = () => { const p = ST.pots.find(x => x.id === b.dataset.mkdefp);
     const inp = $('cyclePlan').querySelector(`[data-pp="${CSS.escape(p.id)}"]`), typed = inp ? C.toSatang(inp.value || '0') : NaN;
+    { const cur = cyc(ST.today).start; if (cur !== start) { const oc = ((ST.cyclePlans ||= {})[cur] ||= {}); if (!oc.pots) oc.pots = { ...C.planFor(ST, cur).pots }; } } // planning the next cycle: the cycle we are in keeps its pocket amounts
     p.monthly = typed >= 0 ? typed : p.once.v; delete p.fixed; delete p.once; if (!p.monthly) delete p.monthly; done(); toast(tl('Saved as the default for every cycle', 'ตั้งเป็นค่าตั้งต้นทุกรอบแล้ว')); });
   $('cyclePlan').querySelectorAll('[data-usedefp]').forEach(b => b.onclick = () => { const p = ST.pots.find(x => x.id === b.dataset.usedefp); delete p.once;
     done(); toast(tl(`${pn(p)}: back to the default`, `${pn(p)} ใช้ค่าตั้งต้นแล้ว`)); });
