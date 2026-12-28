@@ -313,7 +313,9 @@ function home() {
   $('perDay').innerHTML = r.safe < 0 ? `<b style="color:#ff9b85">${r.safe + r.reserved >= 0 ? tl('Bills set aside are more than you have', 'บิลที่กันไว้มากกว่าเงินที่มี') : tl('Short this cycle', 'รอบนี้เงินไม่พอ')}</b>` : tl(`<span class="num">฿${fm0(Math.max(0, r.perDay))}</span> a day`, `วันละ <span class="num">฿${fm0(Math.max(0, r.perDay))}</span>`);
   { const spentToday = ST.entries.filter(e => e.type === 'expense' && e.date === ST.today && !C.isPot(e.from) && !e.bill).reduce((t, e) => t + C.myShare(e), 0);
     let el = $('todaySpent'); if (!el) { el = document.createElement('div'); el.id = 'todaySpent'; el.className = 'rrow'; $('perDay').parentNode.after(el); }
-    const left = Math.max(0, r.perDay) - spentToday;
+    // the day's allowance is set at the start of the day (today's spending added back), so spending is taken off it once, not twice
+    const day0 = r.daysLeft ? Math.max(0, Math.floor((r.safe + spentToday) / r.daysLeft)) : Math.max(0, r.perDay), left = day0 - spentToday;
+    { const n = r.safe >= 0 && $('perDay').querySelector('.num'); if (n) n.textContent = `฿${fm0(day0)}`; }
     el.innerHTML = r.safe >= 0 ? `<span>${tl('Spent today', 'วันนี้ใช้ไป')} <b class="num">฿${fm0(spentToday)}</b></span><span>${left >= 0 ? tl('left today', 'เหลือของวันนี้') + ` <b class="num">฿${fm0(left)}</b>` : tl('over today by', 'เกินของวันนี้') + ` <b class="num">฿${fm0(-left)}</b>`}</span>` : '';
     el.hidden = r.safe < 0; }
   // how far through the cycle we are
@@ -536,7 +538,7 @@ function overviewCard(cs) {
     + row(tl('Spent', 'ใช้จ่าย'), o.spend + o.bills, tl(`categories ${fm0(o.spend)} · bills ${fm0(o.bills)}`, `หมวด ${fm0(o.spend)} · บิล ${fm0(o.bills)}`))
     + row(tl('Saved to pockets', 'เก็บเข้ากอง'), o.pots)
     + (o.invest ? row(tl('Into investments', 'เงินเข้าบัญชีลงทุน'), o.invest, Object.entries(o.investBy).map(([k, x]) => `${esc(acct(k))} ${fm0(x.actual)}${x.planned > x.actual ? tl(` (+${fm0(x.planned - x.actual)} due)`, ` (รอตัด ${fm0(x.planned - x.actual)})`) : ''}`).join(' · ') + tl(' · not spending', ' · ไม่ใช่รายจ่าย')) : '')
-    + `<div class="ln sum"><span class="k">${short ? tl('Short', 'ขาด') : tl('Left', 'เหลือ')}</span><span class="num${short ? ' neg' : ''}">${short ? '−' : ''}${fm0(Math.abs(o.left))}</span></div></div>`
+    + `<div class="ln sum"><span class="k">${short ? tl('Short this cycle (in − out)', 'รอบนี้ขาด (รับ − จ่าย)') : tl('Left this cycle (in − out)', 'รอบนี้เหลือ (รับ − จ่าย)')}</span><span class="num${short ? ' neg' : ''}">${short ? '−' : ''}${fm0(Math.abs(o.left))}</span></div></div>`
     + (() => { const S = C.billStatus(ST, ST.today); if (!S.length) return ''; const left = S.filter(x => !(x.prepaid || x.ended || !x.left));
       return `<button type="button" class="ovbills" id="ovBills"><span class="k">${left.length ? tl(`Bills this cycle: ${S.length - left.length}/${S.length} paid`, `บิลรอบนี้ จ่ายแล้ว ${S.length - left.length}/${S.length}`) : tl('Bills this cycle: all paid ✓', 'บิลรอบนี้ จ่ายครบแล้ว ✓')}<small>${left.length ? tl('Left: ', 'เหลือ ') + left.map(x => `${esc(billName(x))} ฿${fm0(x.left)}`).join(' · ') : tl('Tap to see each bill', 'แตะเพื่อดูทีละบิล')}</small></span><span class="num">›</span></button>`; })()
     + (pull > 0 ? `<button type="button" class="btn" id="ovPull">${tl(`Take ฿${fm0(pull)} from Cash flow`, `ดึงจาก Cash flow ฿${fm0(pull)}`)}</button>` : '') + '</details>';
@@ -889,19 +891,20 @@ function bindOrder(root) {
   box.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const id = +b.closest('.orow').dataset.id, l = ids(), i = l.indexOf(id), j = i + +b.dataset.mv;
     if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; setDayOrder(l); renderHist(); });
   box.querySelectorAll('.grip').forEach(g => g.onpointerdown = ev => {
-    const row = g.closest('.orow'); ev.preventDefault(); g.setPointerCapture(ev.pointerId);
-    // the lifted row itself moves through the list; the rows it passes slide to fill its old place
-    let start = ev.clientY; const before = ids().join(); row.classList.add('lift');
-    const others = () => [...box.querySelectorAll('.orow:not(.lift)')];
-    g.onpointermove = m => { row.style.transform = `translateY(${m.clientY - start}px)`;
-      const r = row.getBoundingClientRect(), mid = r.top + r.height / 2, top0 = r.top - (m.clientY - start);
-      const next = others().find(o => mid < o.getBoundingClientRect().top + o.offsetHeight / 2);
-      if (next ? row.nextElementSibling !== next : box.lastElementChild !== row) {
-        next ? next.before(row) : box.append(row);
-        row.style.transform = ''; start += row.getBoundingClientRect().top - top0; row.style.transform = `translateY(${m.clientY - start}px)`; } };
-    g.onpointerup = g.onpointercancel = () => { g.onpointermove = g.onpointerup = g.onpointercancel = null;
-      row.classList.remove('lift'); row.style.transform = '';
-      if (ids().join() !== before) setDayOrder(ids()); renderHist(); };
+    // nothing moves in the page while dragging (moving the row lost the finger on some phones): the row follows the finger,
+    // the rows it passes slide out of the way, and the new order is saved when the finger lifts
+    ev.preventDefault();
+    const rows = [...box.querySelectorAll('.orow')], row = g.closest('.orow'), from = rows.indexOf(row), start = ev.clientY;
+    const mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; }), h = row.offsetHeight;
+    let to = from; row.classList.add('lift');
+    const move = m => { const dy = m.clientY - start; row.style.transform = `translateY(${dy}px)`;
+      const c = mids[from] + dy; to = mids.filter((y, i) => i !== from && y < c).length;
+      rows.forEach((r, i) => { if (r === row) return; r.style.transform = from < to && i > from && i <= to ? `translateY(${-h}px)` : from > to && i >= to && i < from ? `translateY(${h}px)` : ''; }); };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      rows.forEach(r => { r.style.transform = ''; }); row.classList.remove('lift');
+      if (to !== from) { const l = rows.map(r => +r.dataset.id); l.splice(to, 0, l.splice(from, 1)[0]); setDayOrder(l); }
+      renderHist(); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   });
 }
 function bindRows(root) {
@@ -1012,9 +1015,9 @@ function renderAdd() {
     const live = ST.cats.filter(c => !c.arch || c.id === F.cat), used = {};
     for (const x of ST.entries) if (x.type === 'expense') used[x.cat] = (used[x.cat] || 0) + 1;
     const top = [...live].sort((a, z) => (used[z.id] || 0) - (used[a.id] || 0) || live.indexOf(a) - live.indexOf(z)).slice(0, 5);
-    if (!top.some(c => c.id === F.cat)) { const c = live.find(c => c.id === F.cat); if (c) top[4] = c; }
+    if (!top.some(c => c.id === F.cat)) { const c = live.find(c => c.id === F.cat); if (c) top.push(c); } // added at the end: the other chips never jump under the finger
     const shown = F.allCats ? live : live.filter(c => top.includes(c)); // keep the user's own order
-    seg($('cats'), [...shown.map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), ...(live.length > 5 ? [['__more', F.allCats ? tl('Fewer', 'ย่อ') : tl(`More (${live.length - 5})`, `ดูหมวดเพิ่ม (${live.length - 5})`)]] : [])], F.cat, k => { if (k === '__more') F.allCats = !F.allCats; else { F.cat = k; F.dCatSet = true; } });
+    seg($('cats'), [...shown.map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), ...(live.length > 5 ? [['__more', F.allCats ? tl('Fewer', 'ย่อ') : tl(`More (${live.length - 5})`, `ดูหมวดเพิ่ม (${live.length - 5})`)]] : [])], F.cat, k => { if (k === '__more') F.allCats = !F.allCats; else { F.cat = k; F.dCatSet = true; F.catHand = true; } });
     const mb = $('cats').querySelector('[data-k="__more"]'); if (mb) { mb.classList.add('morec'); mb.setAttribute('aria-pressed', 'false'); }
     $('place').value = F.place;
     const q = F.place.trim().toLowerCase(), pUsed = placeUsed(), old = C.addDays(ST.today, -60);
@@ -1024,7 +1027,7 @@ function renderAdd() {
       + (ST.places.length ? `<button type="button" class="linkbtn pdel" id="placeDel">${F.placeDel ? tl('Done', 'เสร็จ') : tl('Remove shops', 'ลบร้าน')}</button>` : '');
     $('placeChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const p = hits[+b.dataset.i];
       if (F.placeDel) { const before = ST.places; ST.places = ST.places.filter(x => x !== p); undoStack = () => { ST.places = before; }; persist(); toast(tl(`Removed ${p.n} from suggestions`, `ลบ ${p.n} ออกจากรายการแนะนำแล้ว`), true); renderAdd(); return; }
-      F.place = p.n; F.cat = p.c; F.dCatSet = true; renderAdd(); });
+      F.place = p.n; if (!catPicked()) { F.cat = p.c; F.dCatSet = true; } renderAdd(); }); // a shop fills the category only when none was picked by hand
     if ($('placeDel')) $('placeDel').onclick = () => { F.placeDel = !F.placeDel; renderAdd(); };
     $('people').innerHTML = withCur(friendList(), null).concat(F.split.filter(p => !friendList().includes(p))).map(p => `<button type="button" class="chip" aria-pressed="${F.split.includes(p)}" data-p="${esc(p)}">${esc(p)}</button>`).join('');
     $('people').querySelectorAll('button').forEach(b => b.onclick = () => { const p = b.dataset.p; F.split = F.split.includes(p) ? F.split.filter(x => x !== p) : [...F.split, p]; delete F.custom[p]; F.confirmed = false; renderAdd(); });
@@ -1088,7 +1091,7 @@ $('pre').onchange = ev => { F.pre = ev.target.checked; F.confirmed = false; rend
 $('date').oninput = ev => { F.date = ev.target.value; F.confirmed = false; renderAdd(); };
 $('note').oninput = ev => { F.note = ev.target.value; };
 $('hours').oninput = ev => { F.hours = ev.target.value; const h = Number(F.hours); F.amount = h > 0 ? (Math.round(h * ST.helpRate) / 100).toFixed(2) : ''; F.confirmed = false; renderAdd(); };
-$('place').oninput = ev => { F.place = ev.target.value; const p = ST.places.find(x => x.n.toLowerCase() === F.place.trim().toLowerCase()); if (p) { F.cat = p.c; F.dCatSet = true; } renderAdd(); $('place').focus(); };
+$('place').oninput = ev => { F.place = ev.target.value; const p = ST.places.find(x => x.n.toLowerCase() === F.place.trim().toLowerCase()); if (p && !catPicked()) { F.cat = p.c; F.dCatSet = true; } renderAdd(); $('place').focus(); };
 // a typed name counts even if "Add" was never tapped (on Enter, leaving the box, Done or Save)
 function flushFriend() { const v = $('newFriend').value.trim(); if (!v) return false;
   if (!friendList().includes(v)) { ST.people.push(v); persist(); }
@@ -1142,7 +1145,7 @@ function drawPad(el, after) {
   el.innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map(k => `<button type="button" class="${k === 'del' ? 'fn' : ''}" data-k="${k}" aria-label="${k === 'del' ? tl('Delete', 'ลบ') : k}">${k === 'del' ? '<svg class="i" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6"/></svg>' : k}</button>`).join('');
   el.onclick = ev => { const b = ev.target.closest('button[data-k]'); if (!b) return;
     let v = F.amount || ''; const k = b.dataset.k;
-    if (PADFRESH && k !== 'del') v = ''; PADFRESH = false;
+    if (PADFRESH && k !== 'del') v = ''; if (PADFRESH && k === 'del') v = v.replace(/\.0*$/, '').replace(/(\.\d*?)0+$/, '$1'); PADFRESH = false; // ⌫ on 430.00 takes a real digit (43), not the .00
     if (k === 'del') v = v.slice(0, -1);
     else if (k === '.') { if (!v.includes('.')) v = (v || '0') + '.'; }
     else { if (v.includes('.') && v.split('.')[1].length >= 2) return; if (v.replace('.', '').length >= 9) return; v = v === '0' ? k : v + k; }
@@ -1355,7 +1358,9 @@ $('qDate').onclick = () => {
 };
 // "Details" opens over the keypad; the real form parts move into the sheet and back, so nothing is lost
 const D_PARTS = ['gBill', 'gPlace', 'gSplit', 'gNote'].map(id => { const n = $(id); return { n, parent: n.parentNode, next: n.nextSibling }; });
-$('qMore').onclick = () => { if (F.type !== 'expense') { sheet(tl('Note', 'โน้ต'), [], '', () => {}, `<input class="note" id="qsNote" autocomplete="off" placeholder="${tl('Optional', 'ไม่บังคับ')}" value="${esc(F.note)}">`); $('qsNote').oninput = ev => { F.note = ev.target.value; }; return; } F.dOpen = true; F.dCatSet = false; PAD = false; D_PARTS.forEach(x => $('dSlot').appendChild(x.n)); $('dSheet').hidden = false; renderAdd(); };
+$('qMore').onclick = () => { if (F.type !== 'expense') { sheet(tl('Note', 'โน้ต'), [], '', () => {}, `<input class="note" id="qsNote" autocomplete="off" placeholder="${tl('Optional', 'ไม่บังคับ')}" value="${esc(F.note)}">`); $('qsNote').oninput = ev => { F.note = ev.target.value; }; return; } F.dOpen = true; F.dCatSet = false; if (F.qcat) F.cat = F.qcat; PAD = false; D_PARTS.forEach(x => $('dSlot').appendChild(x.n)); $('dSheet').hidden = false; renderAdd(); };
+// a category the owner chose (a tile, a pick in the sheet, or the one an edited entry already has) is never replaced by a shop's remembered one
+const catPicked = () => !!(F.catHand || F.qcat || F.editingId);
 function closeDetails() {
   if (!F.dOpen) return; flushFriend(); F.dOpen = false; $('dSheet').hidden = true;
   [...D_PARTS].reverse().forEach(x => x.parent.insertBefore(x.n, x.next));
@@ -2298,7 +2303,7 @@ $('lang').onclick = () => { L = L === 'en' ? 'th' : 'en'; try { localStorage.set
     else if (cur === 'plan') go('wallet'); else if (cur === 'add' && F.editingId) { F = blankForm(); go('hist'); } else if (cur !== 'home' && cur !== 'setup') go('home'); }, { passive: true }); }
 let tt;
 function toast(m, withUndo = false) {
-  const el = $('toast'); el.innerHTML = `<span>${esc(m)}</span>${withUndo && undoStack ? `<button id="undoBtn">${tl('Undo', 'เลิกทำ')}</button>` : ''}`; el.hidden = false;
+  const el = $('toast'); el.innerHTML = `<span>${esc(m)}</span>${withUndo && undoStack ? `<button id="undoBtn">${tl('Undo', 'เลิกทำ')}</button>` : ''}`; el.hidden = false; el.onclick = ev => { if (!ev.target.closest('#undoBtn')) el.hidden = true; }; // tap to dismiss
   if (withUndo && undoStack) $('undoBtn').onclick = () => { const u = undoStack; undoStack = null; u(); persist(); el.hidden = true; render(); };
   clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, withUndo ? 8000 : 2600);
 }
