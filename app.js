@@ -234,7 +234,9 @@ function shown(e) {
   return { s: e.amount, cls: 'move' };
 }
 const money = (e) => { const v = shown(e); if (e.type === 'expense' && e.shares && e.shares.length) return `<span class="num amtcol">−${fm(e.amount)}<small class="myshare">${C.myShare(e) ? `${tl('mine', 'ส่วนฉัน')} ${fm(C.myShare(e))}` : tl('all for them', 'ออกให้ทั้งหมด')}</small></span>`; return v.cls === 'move' ? `<span class="num mv">⇄ ${fm(v.s)}</span>` : `<span class="num ${v.cls}">${v.s > 0 ? '+' : '−'}${fm(Math.abs(v.s))}</span>`; };
-const sorted = () => [...ST.entries].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+// order inside one day: the owner's own order (ord) if set, else the order recorded. Display only: money rules never look at it
+const ordK = e => e.ord != null ? e.ord : e.id;
+const sorted = () => [...ST.entries].sort((a, b) => b.date.localeCompare(a.date) || ordK(b) - ordK(a));
 
 // ---------- commit with undo ----------
 // core messages are English; show them in the app language, with account names instead of keys
@@ -265,7 +267,7 @@ let undoStack = null;
 function commit(entry, { editingId = null, quiet = false, msg } = {}) {
   if (editingId) {
     const i = ST.entries.findIndex(x => x.id === editingId); const old = ST.entries[i];
-    ST.entries[i] = { ...entry, id: editingId }; undoStack = () => { ST.entries[i] = old; };
+    ST.entries[i] = { ...entry, id: editingId, ...(old.ord != null && old.date === entry.date ? { ord: old.ord } : {}) }; undoStack = () => { ST.entries[i] = old; };
   } else {
     const e = { ...entry, id: ST.nextId++ }; ST.entries.push(e); undoStack = () => { ST.entries = ST.entries.filter(x => x.id !== e.id); };
   }
@@ -311,7 +313,9 @@ function home() {
   $('perDay').innerHTML = r.safe < 0 ? `<b style="color:#ff9b85">${r.safe + r.reserved >= 0 ? tl('Bills set aside are more than you have', 'บิลที่กันไว้มากกว่าเงินที่มี') : tl('Short this cycle', 'รอบนี้เงินไม่พอ')}</b>` : tl(`<span class="num">฿${fm0(Math.max(0, r.perDay))}</span> a day`, `วันละ <span class="num">฿${fm0(Math.max(0, r.perDay))}</span>`);
   { const spentToday = ST.entries.filter(e => e.type === 'expense' && e.date === ST.today && !C.isPot(e.from) && !e.bill).reduce((t, e) => t + C.myShare(e), 0);
     let el = $('todaySpent'); if (!el) { el = document.createElement('div'); el.id = 'todaySpent'; el.className = 'rrow'; $('perDay').parentNode.after(el); }
-    const left = Math.max(0, r.perDay) - spentToday;
+    // the day's allowance is set at the start of the day (today's spending added back), so spending is taken off it once, not twice
+    const day0 = r.daysLeft ? Math.max(0, Math.floor((r.safe + spentToday) / r.daysLeft)) : Math.max(0, r.perDay), left = day0 - spentToday;
+    { const n = r.safe >= 0 && $('perDay').querySelector('.num'); if (n) n.textContent = `฿${fm0(day0)}`; }
     el.innerHTML = r.safe >= 0 ? `<span>${tl('Spent today', 'วันนี้ใช้ไป')} <b class="num">฿${fm0(spentToday)}</b></span><span>${left >= 0 ? tl('left today', 'เหลือของวันนี้') + ` <b class="num">฿${fm0(left)}</b>` : tl('over today by', 'เกินของวันนี้') + ` <b class="num">฿${fm0(-left)}</b>`}</span>` : '';
     el.hidden = r.safe < 0; }
   // how far through the cycle we are
@@ -534,7 +538,7 @@ function overviewCard(cs) {
     + row(tl('Spent', 'ใช้จ่าย'), o.spend + o.bills, tl(`categories ${fm0(o.spend)} · bills ${fm0(o.bills)}`, `หมวด ${fm0(o.spend)} · บิล ${fm0(o.bills)}`))
     + row(tl('Saved to pockets', 'เก็บเข้ากอง'), o.pots)
     + (o.invest ? row(tl('Into investments', 'เงินเข้าบัญชีลงทุน'), o.invest, Object.entries(o.investBy).map(([k, x]) => `${esc(acct(k))} ${fm0(x.actual)}${x.planned > x.actual ? tl(` (+${fm0(x.planned - x.actual)} due)`, ` (รอตัด ${fm0(x.planned - x.actual)})`) : ''}`).join(' · ') + tl(' · not spending', ' · ไม่ใช่รายจ่าย')) : '')
-    + `<div class="ln sum"><span class="k">${short ? tl('Short', 'ขาด') : tl('Left', 'เหลือ')}</span><span class="num${short ? ' neg' : ''}">${short ? '−' : ''}${fm0(Math.abs(o.left))}</span></div></div>`
+    + `<div class="ln sum"><span class="k">${short ? tl('Short this cycle (in − out)', 'รอบนี้ขาด (รับ − จ่าย)') : tl('Left this cycle (in − out)', 'รอบนี้เหลือ (รับ − จ่าย)')}</span><span class="num${short ? ' neg' : ''}">${short ? '−' : ''}${fm0(Math.abs(o.left))}</span></div></div>`
     + (() => { const S = C.billStatus(ST, ST.today); if (!S.length) return ''; const left = S.filter(x => !(x.prepaid || x.ended || !x.left));
       return `<button type="button" class="ovbills" id="ovBills"><span class="k">${left.length ? tl(`Bills this cycle: ${S.length - left.length}/${S.length} paid`, `บิลรอบนี้ จ่ายแล้ว ${S.length - left.length}/${S.length}`) : tl('Bills this cycle: all paid ✓', 'บิลรอบนี้ จ่ายครบแล้ว ✓')}<small>${left.length ? tl('Left: ', 'เหลือ ') + left.map(x => `${esc(billName(x))} ฿${fm0(x.left)}`).join(' · ') : tl('Tap to see each bill', 'แตะเพื่อดูทีละบิล')}</small></span><span class="num">›</span></button>`; })()
     + (pull > 0 ? `<button type="button" class="btn" id="ovPull">${tl(`Take ฿${fm0(pull)} from Cash flow`, `ดึงจาก Cash flow ฿${fm0(pull)}`)}</button>` : '') + '</details>';
@@ -743,7 +747,7 @@ function renderAcct() {
   $('saCyc').innerHTML = starts.map(s => { const x = cyc(s); return `<button class="chip" aria-pressed="${s === c.start}" data-s="${s}">${dl(x.start)} – ${dl(x.end)}</button>`; }).join('');
   $('saCyc').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { SC = b.dataset.s; renderAcct(); });
   const before = C.balances(ST, { asOf: C.addDays(c.start, -1) })[k] || 0;
-  const rows = ST.entries.filter(e => (e.from === k || e.to === k || e.acct === k) && e.date >= c.start && e.date <= end).sort((a, z) => a.date < z.date ? -1 : a.date > z.date ? 1 : a.id - z.id);
+  const rows = ST.entries.filter(e => (e.from === k || e.to === k || e.acct === k) && e.date >= c.start && e.date <= end).sort((a, z) => a.date < z.date ? -1 : a.date > z.date ? 1 : ordK(a) - ordK(z));
   const live = rows.filter(e => !(e.pre || e.off)), off = rows.filter(e => e.pre || e.off);
   let run = before; const lines = live.map(e => { const d = deltaFor(e, k); run += d; return { e, d, run }; });
   const ln = (e, d, run) => `<div class="sl"><span class="sd">${dl(e.date)}</span><span class="sn">${esc(labelN(e))}</span><span class="sv"><b class="num ${d >= 0 ? 'pos' : ''}">${d >= 0 ? '+' : '−'}${fm(Math.abs(d))}</b>${run === null ? '' : `<small class="num">${tl('bal', 'คงเหลือ')} ${fm(run)}</small>`}</span></div>`;
@@ -865,6 +869,44 @@ function detailHTML(e) {
     ${info.length ? '' : '<!--'}<div class="tinfo">${info.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>${info.length ? '' : '-->'}
     <div class="racts"><button class="act" data-edit="${e.id}">${tl('Edit', 'แก้ไข')}</button><button class="act danger" data-del="${e.id}">${tl('Delete', 'ลบ')}</button></div>`;
 }
+// ---------- ORDER WITHIN A DAY ----------
+// "Order" on a day's header: every row gets a ≡ handle (drag from it, no long press) and ▲▼ as a fallback. Only the shown order changes.
+let REORD = null;
+function ordRowHTML(e, i, n) {
+  const st = e.type === 'expense' && e.shares ? C.shareStatus(ST, e.id) : [];
+  const tags = [e.type === 'expense' ? (C.isPerson(e.from) ? payTag(e) : acct(e.from)) : e.type === 'income' || e.type === 'credit' ? acct(e.to) : e.type === 'buy' ? acct(e.acct) : '', st.length ? st.map(s => s.p).join(', ') : ''].filter(Boolean);
+  const meta = [e.type === 'expense' && label(e) !== cn(e.cat) ? cn(e.cat) : '', ...tags].filter(Boolean);
+  return `<div class="orow" data-id="${e.id}"><span class="grip" aria-hidden="true">≡</span><span class="nm"><span class="n1">${esc(labelN(e))}</span>${meta.length ? `<em class="n2">${esc(meta.join(' · '))}</em>` : ''}</span>${money(e)}<span class="ud"><button type="button" data-mv="-1" ${i === 0 ? 'disabled' : ''} aria-label="${esc(tl('Move up', 'เลื่อนขึ้น'))}">▲</button><button type="button" data-mv="1" ${i === n - 1 ? 'disabled' : ''} aria-label="${esc(tl('Move down', 'เลื่อนลง'))}">▼</button></span></div>`;
+}
+// give the day's entries the new order: they share out the keys they already had, so other days and new entries are untouched
+function setDayOrder(ids) {
+  const list = ids.map(id => ST.entries.find(x => x.id === id)), keys = list.map(ordK).sort((a, z) => z - a);
+  if (new Set(keys).size < keys.length) keys.forEach((k, i) => { keys[i] = Math.max(...list.map(x => x.id)) + keys.length - i; }); // never two the same
+  list.forEach((e, i) => { e.ord = keys[i]; }); persist();
+}
+function bindOrder(root) {
+  root.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { REORD = REORD === b.dataset.ord ? null : b.dataset.ord; openId = null; renderHist(); });
+  const box = root.querySelector('.reord'); if (!box) return;
+  const ids = () => [...box.querySelectorAll('.orow')].map(r => +r.dataset.id);
+  box.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const id = +b.closest('.orow').dataset.id, l = ids(), i = l.indexOf(id), j = i + +b.dataset.mv;
+    if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; setDayOrder(l); renderHist(); });
+  box.querySelectorAll('.grip').forEach(g => g.onpointerdown = ev => {
+    // nothing moves in the page while dragging (moving the row lost the finger on some phones): the row follows the finger,
+    // the rows it passes slide out of the way, and the new order is saved when the finger lifts
+    ev.preventDefault();
+    const rows = [...box.querySelectorAll('.orow')], row = g.closest('.orow'), from = rows.indexOf(row), start = ev.clientY;
+    const mids = rows.map(r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; }), h = row.offsetHeight;
+    let to = from; row.classList.add('lift');
+    const move = m => { const dy = m.clientY - start; row.style.transform = `translateY(${dy}px)`;
+      const c = mids[from] + dy; to = mids.filter((y, i) => i !== from && y < c).length;
+      rows.forEach((r, i) => { if (r === row) return; r.style.transform = from < to && i > from && i <= to ? `translateY(${-h}px)` : from > to && i >= to && i < from ? `translateY(${h}px)` : ''; }); };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      rows.forEach(r => { r.style.transform = ''; }); row.classList.remove('lift');
+      if (to !== from) { const l = rows.map(r => +r.dataset.id); l.splice(to, 0, l.splice(from, 1)[0]); setDayOrder(l); }
+      renderHist(); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  });
+}
 function bindRows(root) {
   root.querySelectorAll('.crow').forEach(b => b.onclick = () => { const id = +b.dataset.id; openId = openId === id ? null : id; render(); });
   root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => startEdit(+b.dataset.edit));
@@ -937,11 +979,12 @@ function renderAdd() {
   $('quick').hidden = !quick; $('full').hidden = quick;
   $('toQuick').hidden = !(F.full && !F.editingId);
   if (F !== padF) { padF = F; PAD = false; } // the keypad comes up only when the amount is tapped
-  $('s-add').classList.toggle('padon', PAD && (quick || (F.type !== 'expense' && !F.editingId)));
+  $('s-add').classList.toggle('padon', PAD && (quick || F.type !== 'expense' || !!F.editingId));
   if (quick) { renderQuick(); if (!F.dOpen) return; }
   $('amt').value = F.amount; $('date').value = F.date; $('note').value = F.note;
-  { const pad = F.type !== 'expense' && !F.editingId; // income and moves use the same keypad as Spend
+  { const pad = F.type !== 'expense' || !!F.editingId; // income, moves and every edit use the same keypad as Spend
     $('fSheetPad').hidden = !pad; $('fSheetPad').classList.toggle('off', !PAD); $('amt').readOnly = pad; $('amt').inputMode = pad ? 'none' : 'decimal';
+    $('amt').classList.toggle('fresh', pad && PADFRESH); $('fAmtHint').hidden = !(pad && PADFRESH); // an edit's old amount waits, dimmed: the first digit replaces it
     if (pad) drawPad($('fPad'), renderAdd); }
   const onStart = ST.startDate && F.date === ST.startDate, before = ST.startDate && C.isDate(F.date) && F.date < ST.startDate;
   $('preRow').hidden = !onStart; $('pre').checked = !!F.pre;
@@ -972,9 +1015,9 @@ function renderAdd() {
     const live = ST.cats.filter(c => !c.arch || c.id === F.cat), used = {};
     for (const x of ST.entries) if (x.type === 'expense') used[x.cat] = (used[x.cat] || 0) + 1;
     const top = [...live].sort((a, z) => (used[z.id] || 0) - (used[a.id] || 0) || live.indexOf(a) - live.indexOf(z)).slice(0, 5);
-    if (!top.some(c => c.id === F.cat)) { const c = live.find(c => c.id === F.cat); if (c) top[4] = c; }
+    if (!top.some(c => c.id === F.cat)) { const c = live.find(c => c.id === F.cat); if (c) top.push(c); } // added at the end: the other chips never jump under the finger
     const shown = F.allCats ? live : live.filter(c => top.includes(c)); // keep the user's own order
-    seg($('cats'), [...shown.map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), ...(live.length > 5 ? [['__more', F.allCats ? tl('Fewer', 'ย่อ') : tl(`More (${live.length - 5})`, `ดูหมวดเพิ่ม (${live.length - 5})`)]] : [])], F.cat, k => { if (k === '__more') F.allCats = !F.allCats; else { F.cat = k; F.dCatSet = true; } });
+    seg($('cats'), [...shown.map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), ...(live.length > 5 ? [['__more', F.allCats ? tl('Fewer', 'ย่อ') : tl(`More (${live.length - 5})`, `ดูหมวดเพิ่ม (${live.length - 5})`)]] : [])], F.cat, k => { if (k === '__more') F.allCats = !F.allCats; else { F.cat = k; F.dCatSet = true; F.catHand = true; } });
     const mb = $('cats').querySelector('[data-k="__more"]'); if (mb) { mb.classList.add('morec'); mb.setAttribute('aria-pressed', 'false'); }
     $('place').value = F.place;
     const q = F.place.trim().toLowerCase(), pUsed = placeUsed(), old = C.addDays(ST.today, -60);
@@ -984,7 +1027,7 @@ function renderAdd() {
       + (ST.places.length ? `<button type="button" class="linkbtn pdel" id="placeDel">${F.placeDel ? tl('Done', 'เสร็จ') : tl('Remove shops', 'ลบร้าน')}</button>` : '');
     $('placeChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const p = hits[+b.dataset.i];
       if (F.placeDel) { const before = ST.places; ST.places = ST.places.filter(x => x !== p); undoStack = () => { ST.places = before; }; persist(); toast(tl(`Removed ${p.n} from suggestions`, `ลบ ${p.n} ออกจากรายการแนะนำแล้ว`), true); renderAdd(); return; }
-      F.place = p.n; F.cat = p.c; F.dCatSet = true; renderAdd(); });
+      F.place = p.n; if (!catPicked()) { F.cat = p.c; F.dCatSet = true; } renderAdd(); }); // a shop fills the category only when none was picked by hand
     if ($('placeDel')) $('placeDel').onclick = () => { F.placeDel = !F.placeDel; renderAdd(); };
     $('people').innerHTML = withCur(friendList(), null).concat(F.split.filter(p => !friendList().includes(p))).map(p => `<button type="button" class="chip" aria-pressed="${F.split.includes(p)}" data-p="${esc(p)}">${esc(p)}</button>`).join('');
     $('people').querySelectorAll('button').forEach(b => b.onclick = () => { const p = b.dataset.p; F.split = F.split.includes(p) ? F.split.filter(x => x !== p) : [...F.split, p]; delete F.custom[p]; F.confirmed = false; renderAdd(); });
@@ -1048,7 +1091,7 @@ $('pre').onchange = ev => { F.pre = ev.target.checked; F.confirmed = false; rend
 $('date').oninput = ev => { F.date = ev.target.value; F.confirmed = false; renderAdd(); };
 $('note').oninput = ev => { F.note = ev.target.value; };
 $('hours').oninput = ev => { F.hours = ev.target.value; const h = Number(F.hours); F.amount = h > 0 ? (Math.round(h * ST.helpRate) / 100).toFixed(2) : ''; F.confirmed = false; renderAdd(); };
-$('place').oninput = ev => { F.place = ev.target.value; const p = ST.places.find(x => x.n.toLowerCase() === F.place.trim().toLowerCase()); if (p) { F.cat = p.c; F.dCatSet = true; } renderAdd(); $('place').focus(); };
+$('place').oninput = ev => { F.place = ev.target.value; const p = ST.places.find(x => x.n.toLowerCase() === F.place.trim().toLowerCase()); if (p && !catPicked()) { F.cat = p.c; F.dCatSet = true; } renderAdd(); $('place').focus(); };
 // a typed name counts even if "Add" was never tapped (on Enter, leaving the box, Done or Save)
 function flushFriend() { const v = $('newFriend').value.trim(); if (!v) return false;
   if (!friendList().includes(v)) { ST.people.push(v); persist(); }
@@ -1102,7 +1145,7 @@ function drawPad(el, after) {
   el.innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map(k => `<button type="button" class="${k === 'del' ? 'fn' : ''}" data-k="${k}" aria-label="${k === 'del' ? tl('Delete', 'ลบ') : k}">${k === 'del' ? '<svg class="i" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M9 5h11v14H9l-6-7zM12 9l5 6M17 9l-5 6"/></svg>' : k}</button>`).join('');
   el.onclick = ev => { const b = ev.target.closest('button[data-k]'); if (!b) return;
     let v = F.amount || ''; const k = b.dataset.k;
-    if (PADFRESH && k !== 'del') v = ''; PADFRESH = false;
+    if (PADFRESH && k !== 'del') v = ''; if (PADFRESH && k === 'del') v = v.replace(/\.0*$/, '').replace(/(\.\d*?)0+$/, '$1'); PADFRESH = false; // ⌫ on 430.00 takes a real digit (43), not the .00
     if (k === 'del') v = v.slice(0, -1);
     else if (k === '.') { if (!v.includes('.')) v = (v || '0') + '.'; }
     else { if (v.includes('.') && v.split('.')[1].length >= 2) return; if (v.replace('.', '').length >= 9) return; v = v === '0' ? k : v + k; }
@@ -1148,7 +1191,7 @@ function renderQuick() {
 document.querySelectorAll('.padok').forEach(b => b.onclick = () => setPad(false));
 // Save stays in one place above the keypad (owner's choice, beta 75); the keypad has no Save copy
 document.querySelector('.qamt').onclick = () => setPad(true);
-$('amt').addEventListener('click', () => { if ($('amt').readOnly) setPad(true); });
+$('amt').closest('.amtwrap').addEventListener('click', () => { if ($('amt').readOnly) setPad(true); }); // the whole amount card opens the keypad, not only the digits
 const dateLbl = () => `${tl('Date', 'วันที่')} <b>${esc(F.date === ST.today ? tl('Today', 'วันนี้') : F.date === C.addDays(ST.today, -1) ? tl('Yesterday', 'เมื่อวาน') : dl(F.date))}</b>${isPre() ? ' · ' + tl('not deducted', 'ไม่หักยอด') : ''}`;
 const owedToMe = () => Object.entries(C.safeToSpend(ST, ST.today).people).filter(([, v]) => v > 0);
 // Income and Move: same layout as Spend (amount, chips, choices, save)
@@ -1315,7 +1358,9 @@ $('qDate').onclick = () => {
 };
 // "Details" opens over the keypad; the real form parts move into the sheet and back, so nothing is lost
 const D_PARTS = ['gBill', 'gPlace', 'gSplit', 'gNote'].map(id => { const n = $(id); return { n, parent: n.parentNode, next: n.nextSibling }; });
-$('qMore').onclick = () => { if (F.type !== 'expense') { sheet(tl('Note', 'โน้ต'), [], '', () => {}, `<input class="note" id="qsNote" autocomplete="off" placeholder="${tl('Optional', 'ไม่บังคับ')}" value="${esc(F.note)}">`); $('qsNote').oninput = ev => { F.note = ev.target.value; }; return; } F.dOpen = true; F.dCatSet = false; PAD = false; D_PARTS.forEach(x => $('dSlot').appendChild(x.n)); $('dSheet').hidden = false; renderAdd(); };
+$('qMore').onclick = () => { if (F.type !== 'expense') { sheet(tl('Note', 'โน้ต'), [], '', () => {}, `<input class="note" id="qsNote" autocomplete="off" placeholder="${tl('Optional', 'ไม่บังคับ')}" value="${esc(F.note)}">`); $('qsNote').oninput = ev => { F.note = ev.target.value; }; return; } F.dOpen = true; F.dCatSet = false; if (F.qcat) F.cat = F.qcat; PAD = false; D_PARTS.forEach(x => $('dSlot').appendChild(x.n)); $('dSheet').hidden = false; renderAdd(); };
+// a category the owner chose (a tile, a pick in the sheet, or the one an edited entry already has) is never replaced by a shop's remembered one
+const catPicked = () => !!(F.catHand || F.qcat || F.editingId);
 function closeDetails() {
   if (!F.dOpen) return; flushFriend(); F.dOpen = false; $('dSheet').hidden = true;
   [...D_PARTS].reverse().forEach(x => x.parent.insertBefore(x.n, x.next));
@@ -1436,13 +1481,14 @@ function renderHist() {
   if (!rows.length) { $('hlist').innerHTML = `<p class="empty">${ST.entries.length ? tl('No entries match this filter.', 'ไม่มีรายการที่ตรงกับตัวกรองนี้') : tl('No entries yet. Tap + to record your first one.', 'ยังไม่มีรายการ · กด + เพื่อจดรายการแรก')}</p>`; return; }
   if (HV === 'detail') {
     const byD = {}; rows.forEach(e => (byD[e.date] = byD[e.date] || []).push(e));
-    $('hlist').innerHTML = Object.keys(byD).map(d => `<div id="m-${cyc(d).start}" style="scroll-margin-top:56px"><div class="day-h"><span>${dow(d)} ${dly(d)}</span><span class="num">${sumLbl(byD[d], tl('mine', 'ส่วนฉัน'))}</span></div><div class="ledger detail">${byD[d].map(rowHTML).join('')}</div></div>`).join('');
+    const canOrd = d => HF === 'all' && !q && byD[d].length > 1; if (REORD && !(byD[REORD] && canOrd(REORD))) REORD = null;
+    $('hlist').innerHTML = Object.keys(byD).map(d => `<div id="m-${cyc(d).start}" style="scroll-margin-top:56px"><div class="day-h"><span>${dow(d)} ${dly(d)}</span>${REORD === d ? '' : `<span class="num">${sumLbl(byD[d], tl('mine', 'ส่วนฉัน'))}</span>`}${canOrd(d) && (REORD === d || openId === null) ? `<button type="button" class="ordbtn${REORD === d ? ' on' : ''}" data-ord="${d}">${REORD === d ? tl('Done', 'เสร็จ') : tl('Order', 'จัดลำดับ')}</button>` : ''}</div><div class="ledger detail${REORD === d ? ' reord' : ''}" data-day="${d}">${REORD === d ? byD[d].map((e, i, a) => ordRowHTML(e, i, a.length)).join('') : byD[d].map(rowHTML).join('')}</div></div>`).join('');
   } else {
     $('hlist').innerHTML = keys.map(k => { const list = byM[k], open = HV === 'compact' || openMonths.has(k);
       return `<div class="ledger" style="padding:0 14px"><button class="mon" id="m-${k}" data-m="${k}" aria-expanded="${open}" style="scroll-margin-top:56px"><span class="mt"><b>${tl('Cycle', 'รอบ')} ${dl(k)} – ${dl(cyc(k).end)}</b><small>${cyc(k).end.slice(0, 4)} · ${list.length} ${tl('entries', 'รายการ')}</small></span><span class="ms"><span class="num">${sumLbl(list, tl('mine', 'ส่วนฉัน'))}</span>${HV === 'month' ? '<span class="chev">›</span>' : ''}</span></button>${open ? list.map(rowHTML).join('') : ''}</div>`; }).join('');
     $('hlist').querySelectorAll('.mon').forEach(b => b.onclick = () => { if (HV !== 'month') return; const k = b.dataset.m; openMonths.has(k) ? openMonths.delete(k) : openMonths.add(k); renderHist(); });
   }
-  bindRows($('hlist'));
+  bindRows($('hlist')); bindOrder($('hlist'));
 }
 function seg2(el, items, cur, onPick) {
   el.innerHTML = items.map(([k, l]) => `<button aria-pressed="${k === cur}" data-k="${k}">${l}</button>`).join('');
@@ -2224,7 +2270,7 @@ function go(s) {
   if (s !== 'add' && F.editingId) F = blankForm();
   if (s !== 'add' && cur === 'add') F.leftAt = Date.now();
   if (s === 'add' && F.leftAt && Date.now() - F.leftAt > 10 * 60000 && !F.fromPlan) F = blankForm(); // an old unsaved amount doesn't come back after 10 minutes
-  PADFRESH = s === 'add' && !!F.amount && !F.editingId;
+  PADFRESH = s === 'add' && !!F.amount; // a kept, prefilled or edited amount: the first digit typed replaces it
   if (s !== 'add') { F.full = false; PAD = false; $('qSheet').hidden = true; closeDetails(); } // a half-written entry is kept for when you come back
   $('helpSheet').hidden = true;
   if (s === 'set') closeSub();
@@ -2257,7 +2303,7 @@ $('lang').onclick = () => { L = L === 'en' ? 'th' : 'en'; try { localStorage.set
     else if (cur === 'plan') go('wallet'); else if (cur === 'add' && F.editingId) { F = blankForm(); go('hist'); } else if (cur !== 'home' && cur !== 'setup') go('home'); }, { passive: true }); }
 let tt;
 function toast(m, withUndo = false) {
-  const el = $('toast'); el.innerHTML = `<span>${esc(m)}</span>${withUndo && undoStack ? `<button id="undoBtn">${tl('Undo', 'เลิกทำ')}</button>` : ''}`; el.hidden = false;
+  const el = $('toast'); el.innerHTML = `<span>${esc(m)}</span>${withUndo && undoStack ? `<button id="undoBtn">${tl('Undo', 'เลิกทำ')}</button>` : ''}`; el.hidden = false; el.onclick = ev => { if (!ev.target.closest('#undoBtn')) el.hidden = true; }; // tap to dismiss
   if (withUndo && undoStack) $('undoBtn').onclick = () => { const u = undoStack; undoStack = null; u(); persist(); el.hidden = true; render(); };
   clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, withUndo ? 8000 : 2600);
 }
