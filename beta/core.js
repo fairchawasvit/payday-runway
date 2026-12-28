@@ -487,7 +487,7 @@
     return { salary: ov.salary != null ? ov.salary : (state.salary || 0), cats, pots, bills, viaBill };
   }
   const extraIncome = (state, cycle) => state.entries.reduce((s, e) =>
-    s + (e.type === 'income' && !e.pre && e.cat !== 'salary' && e.date >= cycle.start && e.date <= cycle.end ? e.amount : 0), 0);
+    s + (e.type === 'income' && !e.pre && e.cat !== 'salary' && !isPot(e.to) && e.date >= cycle.start && e.date <= cycle.end ? e.amount : 0), 0);
   function leftToAssign(state, cycleStart) {
     const p = planFor(state, cycleStart), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
     return p.salary + extraIncome(state, cycleOf(cycleStart, state.payday)) - sum(p.pots) - p.bills - sum(p.cats);
