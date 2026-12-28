@@ -498,8 +498,11 @@
   function salaryProgress(state, { pay, IN, OUT, pots = [] }) {
     const from = addDays(pay, -3), to = addDays(pay, 10), r = { salary: [], move: [], pots: {} };
     for (const id of pots) r.pots[id] = [];
+    // a move made before payday counts only once this payday's salary is already in (an early salary); before that it is the old cycle's money
+    const salDate = state.entries.filter(e => e.type === 'income' && e.cat === 'salary' && !e.pre && e.to === IN && e.date >= from && e.date <= to).map(e => e.date).sort()[0];
     for (const e of state.entries) {
       if (e.date < from || e.date > to || /^sweep:/.test(e.tag || '') || e.xtra || e.bill || e.pre) continue; // one entry ticks one line: bill payments belong to their bill
+      if (e.type === 'transfer' && e.date < pay && !(salDate && e.date >= salDate)) continue;
       if (e.type === 'income' && e.cat === 'salary' && e.to === IN) r.salary.push(e);
       else if (e.type === 'transfer' && IN !== OUT && e.from === IN && e.to === OUT) r.move.push(e);
       else if (e.type === 'transfer' && isPot(e.to) && (e.from === OUT || e.from === IN) && r.pots[e.to.slice(4)]) r.pots[e.to.slice(4)].push(e);
