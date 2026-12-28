@@ -296,13 +296,13 @@ function home() {
   $('sampleNote').hidden = !ST.sample;
   $('cycleLbl').textContent = `${tl('Cycle', 'รอบ')} ${dl(cyc.start)} – ${dly(cyc.end)}`;
   // one main number: this cycle's own money (in − out) or what the accounts can really pay, whichever is less
-  const csH = C.cycleStatus(ST, ST.today), ovH = csH.overview, cl = ST.setupDone ? ovH.left : r.safe, byCycle = cl < r.safe, m = byCycle ? cl : r.safe;
+  const csH = C.cycleStatus(ST, ST.today), ovH = csH.overview, cl = ST.setupDone ? ovH.left : r.safe, byCycle = cl < r.safe, m = byCycle ? cl : r.safe, closedH = ST.setupDone && ovH.swept > 0 && ovH.left === 0; // after the cycle-close sweep the cycle ends at 0
   $('avail').textContent = fm(Math.abs(m)); $('avail').previousElementSibling.textContent = m < 0 ? '−฿' : '฿';
   $('avail').closest('.big').classList.toggle('neg', m < 0);
   { const lb = $('heroLbl'), over = byCycle && cl < 0;
     lb.dataset.en = over ? 'Over this cycle' : 'Left to spend this cycle'; lb.dataset.th = over ? 'รอบนี้ใช้เกินแล้ว' : 'รอบนี้ใช้ได้อีก'; lb.textContent = tl(lb.dataset.en, lb.dataset.th);
-    const bd = $('heroBind'); bd.hidden = !ST.setupDone;
-    bd.textContent = over ? tl('Spent more than this cycle brought in', 'ใช้มากกว่าเงินที่ได้รับรอบนี้')
+    const bd = $('heroBind'); bd.hidden = !ST.setupDone; bd.classList.toggle('done', closedH);
+    bd.textContent = closedH ? tl(`Cycle closed · all moved to pockets · new cycle ${dl(C.addDays(cyc.end, 1))}`, `ปิดรอบแล้ว · เก็บเข้ากองครบ เริ่มรอบใหม่ ${dl(C.addDays(cyc.end, 1))}`) : over ? tl('Spent more than this cycle brought in', 'ใช้มากกว่าเงินที่ได้รับรอบนี้')
       : byCycle ? tl(`Limited by this cycle's money · in ${fm0(ovH.inTotal)} − out ${fm0(ovH.outTotal)}`, `ติดที่เงินของรอบนี้ · รับ ${fm0(ovH.inTotal)} − จ่ายแล้ว ${fm0(ovH.outTotal)}`)
       : tl(`Limited by money in accounts · this cycle still has ฿${fm0(cl)}`, `ติดที่เงินในบัญชี · เงินรอบนี้ยังเหลือ ฿${fm0(cl)}`);
     const pb = $('heroPull'); pb.hidden = !over;
@@ -321,7 +321,9 @@ function home() {
   if (r.safe < 0 && waitPay) {
     $('perDay').innerHTML = `<b>${tl('Waiting for salary', 'รอเงินเดือนเข้า')}</b>`;
     $('heroWhy').innerHTML = `<span>${esc(tl(`This cycle's salary ฿${fm0(ST.salary || 0)} is not recorded yet. When it arrives, record it with + and this turns positive.`, `ยังไม่ได้จดเงินเดือนรอบนี้ ฿${fm0(ST.salary || 0)} พอเงินเข้า จดด้วยปุ่ม + ตัวเลขจะกลับเป็นบวก`))}</span>`;
-  } else if (byCycle && m < 0)
+  } else if (closedH)
+    $('perDay').innerHTML = r.safe > 0 ? tl(`Accounts still hold <b class="num">฿${fm0(r.safe)}</b>`, `เงินในบัญชียังมี <b class="num">฿${fm0(r.safe)}</b>`) : '';
+  else if (byCycle && m < 0)
     $('perDay').innerHTML = r.safe >= 0 ? tl(`Accounts can still pay <b class="num">฿${fm0(r.safe)}</b>`, `เงินในบัญชียังพอ ใช้ได้อีก <b class="num">฿${fm0(r.safe)}</b>`) : `<b style="color:#ff9b85">${tl('Short this cycle', 'รอบนี้เงินไม่พอ')}</b>`;
   else
   $('perDay').innerHTML = r.safe < 0 ? `<b style="color:#ff9b85">${r.safe + r.reserved >= 0 ? tl('Bills set aside are more than you have', 'บิลที่กันไว้มากกว่าเงินที่มี') : tl('Short this cycle', 'รอบนี้เงินไม่พอ')}</b>` : tl(`<span class="num">฿${fm0(Math.max(0, r.perDay))}</span> a day`, `วันละ <span class="num">฿${fm0(Math.max(0, r.perDay))}</span>`);
@@ -329,9 +331,9 @@ function home() {
     let el = $('todaySpent'); if (!el) { el = document.createElement('div'); el.id = 'todaySpent'; el.className = 'rrow'; $('perDay').parentNode.after(el); }
     // the day's allowance is set at the start of the day (today's spending added back), so spending is taken off it once, not twice
     const day0 = r.daysLeft ? Math.max(0, Math.floor((m + spentToday) / r.daysLeft)) : Math.max(0, m), left = day0 - spentToday;
-    { const n = m >= 0 && $('perDay').querySelector('.num'); if (n) n.textContent = `฿${fm0(day0)}`; }
+    { const n = m >= 0 && !closedH && $('perDay').querySelector('.num'); if (n) n.textContent = `฿${fm0(day0)}`; }
     el.innerHTML = m >= 0 ? `<span>${tl('Spent today', 'วันนี้ใช้ไป')} <b class="num">฿${fm0(spentToday)}</b></span><span>${left >= 0 ? tl('left today', 'เหลือของวันนี้') + ` <b class="num">฿${fm0(left)}</b>` : tl('over today by', 'เกินของวันนี้') + ` <b class="num">฿${fm0(-left)}</b>`}</span>` : '';
-    el.hidden = m < 0; }
+    el.hidden = m < 0 || closedH; }
   // how far through the cycle we are
   const span = C.daysBetween(cyc.start, cyc.end) + 1, gone = C.daysBetween(cyc.start, ST.today) + 1;
 
@@ -342,7 +344,10 @@ function home() {
   const accts = [...new Set([ST.spendTo, ...liveAccts(), ...Object.keys(b).filter(C.isLiquid)])].filter(k => !C.isInvest(ST, k)).filter(k => k === ST.spendTo || b[k]);
   const billsLeft = r.bills.filter(x => x.reserve > 0);
   const swH = C.sweep(ST, ST.today);
-  $('calc').innerHTML =
+  const potRows = (ovH.potsExtra > 0 ? row(tl('Moved to pockets by hand (outside the plan)', 'ย้ายเข้ากองเอง (นอกแผน)'), '−' + fm(ovH.potsExtra)) + row(tl('Planned pocket top-ups', 'เข้ากองตามแผน'), '−' + fm(ovH.potsPlanned)) : '')
+    + (ovH.swept > 0 ? row(tl('Moved to pockets at cycle close', 'เก็บเข้ากองตอนปิดรอบ'), fm(ovH.swept)) + row('· ' + tl("what this cycle had left", 'เงินที่เหลือของรอบนี้'), fm(ovH.swept - ovH.sweptOld))
+      + (ovH.sweptOld > 0 ? row('· ' + tl('older money (not overspending)', 'เงินเก่า (ไม่ใช่ใช้เกินงบ)'), fm(ovH.sweptOld)) : '') : '');
+  $('calc').innerHTML = potRows +
     `<div class="ln"><span class="k">${tl('Can my accounts pay until the cycle ends?', 'เงินในบัญชีพอจ่ายถึงจบรอบไหม')}<small>${tl('includes older money · not this cycle\'s budget', 'มีเงินเก่าปน ไม่ใช่งบรอบนี้')}</small></span><span class="num">${r.safe < 0 ? '−' : ''}${fm(Math.abs(r.safe))}</span></div>`
     + `<div class="ln"><span class="k">${tl('To put in pockets when the cycle ends', 'จบรอบต้องเก็บเข้ากองเท่าไร')}<small>${esc(acct(swH.from))} ${fm(r.balances[swH.from] || 0)}${r.balances[swH.from] - swH.amount > 0 ? ` − ${tl('kept back', 'กันไว้')} ${fm(r.balances[swH.from] - swH.amount)}` : ''}</small></span><span class="num">${fm(swH.amount)}</span></div>`
     + `<p class="calch">${tl('How the accounts number is worked out', 'เงินในบัญชีคิดยังไง')}</p>` +
@@ -496,7 +501,7 @@ function endCard() {
   // the first cycle began before the app did: category totals miss the days before setup, so they cannot explain the leftover
   const partial = !!ST.startDate && ST.startDate > tgt.cycle.start;
   // compare the account with what the records say this cycle left (in − out), not with category leftovers
-  const recLeft = C.cycleStatus(ST, tgt.asOf).overview.left, gapAmt = sw.amount - recLeft;
+  const recLeft = C.cycleStatus(ST, tgt.asOf).overview.leftBefore, gapAmt = sw.amount - recLeft;
   const gap = !partial && Math.abs(gapAmt) > 1000;
   const gapLn = gap ? `<div class="gapln"><span>${gapAmt > 0 ? tl(`The account has ฿${fm0(gapAmt)} more than your records · check before moving`, `ยอดในบัญชีมากกว่าที่จด ฿${fm0(gapAmt)} · ตรวจก่อนเก็บ`) : tl(`The account has ฿${fm0(-gapAmt)} less than your records · check before moving`, `ยอดในบัญชีน้อยกว่าที่จด ฿${fm0(-gapAmt)} · ตรวจก่อนเก็บ`)}</span><button type="button" id="endCheck">${tl('Check balance', 'เช็กยอด')}</button></div>` : '';
   if (END_EXP !== start) { // short card first: one number and one button; the pockets and skip come after "Start closing"
@@ -510,7 +515,7 @@ function endCard() {
   }
   // optional: send part of the leftover to goal pockets instead of Cash flow
   const goalPots = ST.pots.filter(p => !p.arch && p.id !== 'cashflow'), balAll = C.balances(ST, { asOf: tgt.asOf });
-  const xtra = Math.min(sw.amount, C.extraIncome(ST, tgt.cycle));
+  const xtra = Math.min(sw.amount, Math.max(0, C.extraIncome(ST, tgt.cycle) - C.cycleStatus(ST, tgt.asOf).overview.potsExtra)); // extra money already moved to a pocket is not offered again
   const topOpen = endTop.start === start ? !!endTop.open : xtra > 0;
   const topRows = goalPots.map(p => { const have = balAll['pot:' + p.id] || 0;
     return `<div class="tprow"><label for="tp_${esc(p.id)}">${esc(pn(p))}<small>${p.goal ? tl(`Has ฿${fm0(have)} / goal ฿${fm0(p.goal)}`, `มีแล้ว ฿${fm0(have)} / เป้า ฿${fm0(p.goal)}`) : tl(`Has ฿${fm0(have)}`, `มีแล้ว ฿${fm0(have)}`)}</small></label>`
@@ -566,7 +571,8 @@ function overviewCard(cs) {
   el.innerHTML = `<details class="ovfold"${OV_OPEN ? ' open' : ''}><summary><span class="ovt">${tl('This cycle overall', 'ภาพรวมรอบนี้')}${o.salaryIn && o.inTotal > o.salary ? `<small>${tl(`salary + other ฿${fm0(o.inTotal - o.salary)}`, `เงินเดือน + อื่นๆ ฿${fm0(o.inTotal - o.salary)}`)}</small>` : ''}</span><span class="num">${tl('in', 'รับ')} ${fm0(o.inTotal)} · ${tl('spent', 'ใช้')} ${fm0(o.spend + o.bills)}</span></summary><div class="ledger">`
     + row(tl('Received', 'ได้รับ'), o.inTotal, [o.salaryIn ? tl(`salary ${fm0(o.salary)}`, `เงินเดือน ${fm0(o.salary)}`) : tl(`salary ${fm0(o.salary)} (not in yet)`, `เงินเดือน ${fm0(o.salary)} (ยังไม่เข้า)`), o.extra ? tl(`extra ${fm0(o.extra)}`, `เงินพิเศษ ${fm0(o.extra)}`) : '', o.drew ? tl(`from Cash flow ${fm0(o.drew)}`, `ดึงจาก Cash flow ${fm0(o.drew)}`) : ''].filter(Boolean).join(' · '))
     + row(tl('Spent', 'ใช้จ่าย'), o.spend + o.bills, tl(`categories ${fm0(o.spend)} · bills ${fm0(o.bills)}`, `หมวด ${fm0(o.spend)} · บิล ${fm0(o.bills)}`))
-    + row(tl('Saved to pockets', 'เก็บเข้ากอง'), o.pots)
+    + row(tl('Saved to pockets', 'เก็บเข้ากอง'), o.pots, o.potsExtra > 0 ? tl(`plan ${fm0(o.potsPlanned)} · by hand ${fm0(o.potsExtra)}`, `ตามแผน ${fm0(o.potsPlanned)} · ย้ายเอง ${fm0(o.potsExtra)}`) : '')
+    + (o.swept > 0 ? row(tl('Moved to pockets at cycle close', 'เก็บเข้ากองตอนปิดรอบ'), o.swept - o.sweptOld, o.sweptOld > 0 ? tl(`+ older money ${fm0(o.sweptOld)}, not counted`, `+ เงินเก่า ${fm0(o.sweptOld)} ไม่นับ`) : '') : '')
     + (o.invest ? row(tl('Into investments', 'เงินเข้าบัญชีลงทุน'), o.invest, Object.entries(o.investBy).map(([k, x]) => `${esc(acct(k))} ${fm0(x.actual)}${x.planned > x.actual ? tl(` (+${fm0(x.planned - x.actual)} due)`, ` (รอตัด ${fm0(x.planned - x.actual)})`) : ''}`).join(' · ') + tl(' · not spending', ' · ไม่ใช่รายจ่าย')) : '')
     + `<div class="ln sum"><span class="k">${short ? tl('Short this cycle (in − out)', 'รอบนี้ขาด (รับ − จ่าย)') : tl('Left this cycle (in − out)', 'รอบนี้เหลือ (รับ − จ่าย)')}</span><span class="num${short ? ' neg' : ''}">${short ? '−' : ''}${fm0(Math.abs(o.left))}</span></div></div>`
     + (() => { const S = C.billStatus(ST, ST.today); if (!S.length) return ''; const left = S.filter(x => !(x.prepaid || x.ended || !x.left));
