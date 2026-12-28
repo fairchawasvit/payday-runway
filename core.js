@@ -473,7 +473,7 @@
   // ---------- per-cycle plan ----------
   // Defaults live in state (salary, cats[].b, pots[].monthly); state.cyclePlans[cycleStart] stores only overrides.
   function planFor(state, cycleStart) {
-    const ov = (state.cyclePlans || {})[cycleStart] || {}, ovc = ov.cats || {};
+    const ov = (state.cyclePlans || {})[cycleStart] || {}, ovc = ov.cats || {}, ovp = ov.pots || {};
     const cats = {}, pots = {};
     const end = cycleOf(cycleStart, state.payday).end.slice(0, 7);
     const live = b => !(isPot(b.from) || (b.paidUntil && end <= b.paidUntil) || (b.until && end > b.until));
@@ -482,7 +482,7 @@
     for (const c of state.cats || []) if (!c.arch) cats[c.id] = Math.max(0, (ovc[c.id] != null ? ovc[c.id] : (c.b || 0)) - (viaBill[c.id] || 0));
     // same amount the transfer checklist uses: monthly, else legacy fixed, else what the goal needs
     const bal = (state.pots || []).some(p => !p.monthly && (p.fixed || p.goal)) ? balances(state, { asOf: addDays(cycleStart, -1) }) : {};
-    for (const p of state.pots || []) if (!p.arch && p.id !== 'cashflow') pots[p.id] = p.once && p.once.pay === cycleStart ? p.once.v : p.monthly || (p.fixed || p.goal ? potPlan(p, bal['pot:' + p.id] || 0, cycleStart).amount : 0);
+    for (const p of state.pots || []) if (!p.arch && p.id !== 'cashflow') pots[p.id] = ovp[p.id] != null ? ovp[p.id] : p.once && p.once.pay === cycleStart ? p.once.v : p.monthly || (p.fixed || p.goal ? potPlan(p, bal['pot:' + p.id] || 0, cycleStart).amount : 0);
     const bills = (state.bills || []).reduce((s, b) => s + (live(b) ? b.amount : 0), 0);
     return { salary: ov.salary != null ? ov.salary : (state.salary || 0), cats, pots, bills, viaBill };
   }
@@ -564,9 +564,11 @@
     // money really moved into pockets this cycle: a planned pocket counts what was planned or what really went in, whichever is more (no double count);
     // a move made after an early salary belongs to the next cycle; the cycle-close sweep is counted on its own below
     const potMoves = potIn(state, cycle), saved = {};
-    for (const id of new Set([...Object.keys(plan.pots), ...Object.keys(potMoves.by)])) saved[id] = Math.max(plan.pots[id] || 0, potMoves.by[id] || 0);
+    // once the cycle is closed, a planned pocket that never got its money reserves nothing: the money stayed and was swept (a default set later must not reach back)
+    const pp = potMoves.swept > 0 ? Object.fromEntries(Object.entries(plan.pots).map(([id, v]) => [id, Math.min(v, potMoves.by[id] || 0)])) : plan.pots;
+    for (const id of new Set([...Object.keys(pp), ...Object.keys(potMoves.by)])) saved[id] = Math.max(pp[id] || 0, potMoves.by[id] || 0);
     const drew = state.entries.reduce((a, e) => a + (e.type === 'transfer' && !e.pre && !e.back && !e.off && e.from === 'pot:cashflow' && !isPot(e.to) && e.date >= cycle.start && e.date <= asOf ? e.amount : 0), 0); // pocket to pocket is only a move
-    const overview = { salary: gotSal || plan.salary, salaryIn: gotSal > 0, extra: extraIncome(state, cycle), drew, pots: sum(saved) + potMoves.xtra, potsPlanned: sum(plan.pots), potsExtra: sum(saved) - sum(plan.pots) + potMoves.xtra, bills: plan.bills, spend: sum(by) };
+    const overview = { salary: gotSal || plan.salary, salaryIn: gotSal > 0, extra: extraIncome(state, cycle), drew, pots: sum(saved) + potMoves.xtra, potsPlanned: sum(pp), potsExtra: sum(saved) - sum(pp) + potMoves.xtra, bills: plan.bills, spend: sum(by) };
     { // money going to investments, per account: what was planned by bills or what really went in, whichever is more (no double count)
       const end = cycle.end.slice(0, 7), by = {};
       for (const b of state.bills || []) if (b.to && isInvest(state, b.to) && !isPot(b.from) && !(b.paidUntil && end <= b.paidUntil) && !(b.until && end > b.until)) { (by[b.to] ||= { planned: 0, actual: 0 }).planned += b.amount; overview.bills -= b.amount; }
