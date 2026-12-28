@@ -14,7 +14,7 @@ const DEN = ['Su','Mo','Tu','We','Th','Fr','Sa'], DTH = ['อา','จ','อ','�
 const MN = () => (L === 'th' ? MTH : MEN);
 const fm = s => (s / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmS = s => (s < 0 ? '−฿' : '฿') + fm(Math.abs(s)); // one minus style everywhere: −฿1,000.00
-const fm0 = s => Math.round(s / 100).toLocaleString('en-US');
+const fm0 = fm; // the owner wants real money everywhere: 533.93, never 534
 const dl = d => { const [, m, dd] = d.split('-').map(Number); return `${dd} ${MN()[m - 1]}`; };
 const dly = d => `${dl(d)} ${d.slice(0, 4)}`;
 const dow = d => { const [y, m, dd] = d.split('-').map(Number); return (L === 'th' ? DTH : DEN)[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]; };
