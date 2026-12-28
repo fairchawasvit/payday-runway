@@ -234,7 +234,9 @@ function shown(e) {
   return { s: e.amount, cls: 'move' };
 }
 const money = (e) => { const v = shown(e); if (e.type === 'expense' && e.shares && e.shares.length) return `<span class="num amtcol">−${fm(e.amount)}<small class="myshare">${C.myShare(e) ? `${tl('mine', 'ส่วนฉัน')} ${fm(C.myShare(e))}` : tl('all for them', 'ออกให้ทั้งหมด')}</small></span>`; return v.cls === 'move' ? `<span class="num mv">⇄ ${fm(v.s)}</span>` : `<span class="num ${v.cls}">${v.s > 0 ? '+' : '−'}${fm(Math.abs(v.s))}</span>`; };
-const sorted = () => [...ST.entries].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+// order inside one day: the owner's own order (ord) if set, else the order recorded. Display only: money rules never look at it
+const ordK = e => e.ord != null ? e.ord : e.id;
+const sorted = () => [...ST.entries].sort((a, b) => b.date.localeCompare(a.date) || ordK(b) - ordK(a));
 
 // ---------- commit with undo ----------
 // core messages are English; show them in the app language, with account names instead of keys
@@ -265,7 +267,7 @@ let undoStack = null;
 function commit(entry, { editingId = null, quiet = false, msg } = {}) {
   if (editingId) {
     const i = ST.entries.findIndex(x => x.id === editingId); const old = ST.entries[i];
-    ST.entries[i] = { ...entry, id: editingId }; undoStack = () => { ST.entries[i] = old; };
+    ST.entries[i] = { ...entry, id: editingId, ...(old.ord != null && old.date === entry.date ? { ord: old.ord } : {}) }; undoStack = () => { ST.entries[i] = old; };
   } else {
     const e = { ...entry, id: ST.nextId++ }; ST.entries.push(e); undoStack = () => { ST.entries = ST.entries.filter(x => x.id !== e.id); };
   }
@@ -743,7 +745,7 @@ function renderAcct() {
   $('saCyc').innerHTML = starts.map(s => { const x = cyc(s); return `<button class="chip" aria-pressed="${s === c.start}" data-s="${s}">${dl(x.start)} – ${dl(x.end)}</button>`; }).join('');
   $('saCyc').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { SC = b.dataset.s; renderAcct(); });
   const before = C.balances(ST, { asOf: C.addDays(c.start, -1) })[k] || 0;
-  const rows = ST.entries.filter(e => (e.from === k || e.to === k || e.acct === k) && e.date >= c.start && e.date <= end).sort((a, z) => a.date < z.date ? -1 : a.date > z.date ? 1 : a.id - z.id);
+  const rows = ST.entries.filter(e => (e.from === k || e.to === k || e.acct === k) && e.date >= c.start && e.date <= end).sort((a, z) => a.date < z.date ? -1 : a.date > z.date ? 1 : ordK(a) - ordK(z));
   const live = rows.filter(e => !(e.pre || e.off)), off = rows.filter(e => e.pre || e.off);
   let run = before; const lines = live.map(e => { const d = deltaFor(e, k); run += d; return { e, d, run }; });
   const ln = (e, d, run) => `<div class="sl"><span class="sd">${dl(e.date)}</span><span class="sn">${esc(labelN(e))}</span><span class="sv"><b class="num ${d >= 0 ? 'pos' : ''}">${d >= 0 ? '+' : '−'}${fm(Math.abs(d))}</b>${run === null ? '' : `<small class="num">${tl('bal', 'คงเหลือ')} ${fm(run)}</small>`}</span></div>`;
@@ -865,6 +867,43 @@ function detailHTML(e) {
     ${info.length ? '' : '<!--'}<div class="tinfo">${info.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>${info.length ? '' : '-->'}
     <div class="racts"><button class="act" data-edit="${e.id}">${tl('Edit', 'แก้ไข')}</button><button class="act danger" data-del="${e.id}">${tl('Delete', 'ลบ')}</button></div>`;
 }
+// ---------- ORDER WITHIN A DAY ----------
+// "Order" on a day's header: every row gets a ≡ handle (drag from it, no long press) and ▲▼ as a fallback. Only the shown order changes.
+let REORD = null;
+function ordRowHTML(e, i, n) {
+  const st = e.type === 'expense' && e.shares ? C.shareStatus(ST, e.id) : [];
+  const tags = [e.type === 'expense' ? (C.isPerson(e.from) ? payTag(e) : acct(e.from)) : e.type === 'income' || e.type === 'credit' ? acct(e.to) : e.type === 'buy' ? acct(e.acct) : '', st.length ? st.map(s => s.p).join(', ') : ''].filter(Boolean);
+  const meta = [e.type === 'expense' && label(e) !== cn(e.cat) ? cn(e.cat) : '', ...tags].filter(Boolean);
+  return `<div class="orow" data-id="${e.id}"><span class="grip" aria-hidden="true">≡</span><span class="nm"><span class="n1">${esc(labelN(e))}</span>${meta.length ? `<em class="n2">${esc(meta.join(' · '))}</em>` : ''}</span>${money(e)}<span class="ud"><button type="button" data-mv="-1" ${i === 0 ? 'disabled' : ''} aria-label="${esc(tl('Move up', 'เลื่อนขึ้น'))}">▲</button><button type="button" data-mv="1" ${i === n - 1 ? 'disabled' : ''} aria-label="${esc(tl('Move down', 'เลื่อนลง'))}">▼</button></span></div>`;
+}
+// give the day's entries the new order: they share out the keys they already had, so other days and new entries are untouched
+function setDayOrder(ids) {
+  const list = ids.map(id => ST.entries.find(x => x.id === id)), keys = list.map(ordK).sort((a, z) => z - a);
+  if (new Set(keys).size < keys.length) keys.forEach((k, i) => { keys[i] = Math.max(...list.map(x => x.id)) + keys.length - i; }); // never two the same
+  list.forEach((e, i) => { e.ord = keys[i]; }); persist();
+}
+function bindOrder(root) {
+  root.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { REORD = REORD === b.dataset.ord ? null : b.dataset.ord; openId = null; renderHist(); });
+  const box = root.querySelector('.reord'); if (!box) return;
+  const ids = () => [...box.querySelectorAll('.orow')].map(r => +r.dataset.id);
+  box.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const id = +b.closest('.orow').dataset.id, l = ids(), i = l.indexOf(id), j = i + +b.dataset.mv;
+    if (j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; setDayOrder(l); renderHist(); });
+  box.querySelectorAll('.grip').forEach(g => g.onpointerdown = ev => {
+    const row = g.closest('.orow'); ev.preventDefault(); g.setPointerCapture(ev.pointerId);
+    // the lifted row itself moves through the list; the rows it passes slide to fill its old place
+    let start = ev.clientY; const before = ids().join(); row.classList.add('lift');
+    const others = () => [...box.querySelectorAll('.orow:not(.lift)')];
+    g.onpointermove = m => { row.style.transform = `translateY(${m.clientY - start}px)`;
+      const r = row.getBoundingClientRect(), mid = r.top + r.height / 2, top0 = r.top - (m.clientY - start);
+      const next = others().find(o => mid < o.getBoundingClientRect().top + o.offsetHeight / 2);
+      if (next ? row.nextElementSibling !== next : box.lastElementChild !== row) {
+        next ? next.before(row) : box.append(row);
+        row.style.transform = ''; start += row.getBoundingClientRect().top - top0; row.style.transform = `translateY(${m.clientY - start}px)`; } };
+    g.onpointerup = g.onpointercancel = () => { g.onpointermove = g.onpointerup = g.onpointercancel = null;
+      row.classList.remove('lift'); row.style.transform = '';
+      if (ids().join() !== before) setDayOrder(ids()); renderHist(); };
+  });
+}
 function bindRows(root) {
   root.querySelectorAll('.crow').forEach(b => b.onclick = () => { const id = +b.dataset.id; openId = openId === id ? null : id; render(); });
   root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => startEdit(+b.dataset.edit));
@@ -937,11 +976,12 @@ function renderAdd() {
   $('quick').hidden = !quick; $('full').hidden = quick;
   $('toQuick').hidden = !(F.full && !F.editingId);
   if (F !== padF) { padF = F; PAD = false; } // the keypad comes up only when the amount is tapped
-  $('s-add').classList.toggle('padon', PAD && (quick || (F.type !== 'expense' && !F.editingId)));
+  $('s-add').classList.toggle('padon', PAD && (quick || F.type !== 'expense' || !!F.editingId));
   if (quick) { renderQuick(); if (!F.dOpen) return; }
   $('amt').value = F.amount; $('date').value = F.date; $('note').value = F.note;
-  { const pad = F.type !== 'expense' && !F.editingId; // income and moves use the same keypad as Spend
+  { const pad = F.type !== 'expense' || !!F.editingId; // income, moves and every edit use the same keypad as Spend
     $('fSheetPad').hidden = !pad; $('fSheetPad').classList.toggle('off', !PAD); $('amt').readOnly = pad; $('amt').inputMode = pad ? 'none' : 'decimal';
+    $('amt').classList.toggle('fresh', pad && PADFRESH); $('fAmtHint').hidden = !(pad && PADFRESH); // an edit's old amount waits, dimmed: the first digit replaces it
     if (pad) drawPad($('fPad'), renderAdd); }
   const onStart = ST.startDate && F.date === ST.startDate, before = ST.startDate && C.isDate(F.date) && F.date < ST.startDate;
   $('preRow').hidden = !onStart; $('pre').checked = !!F.pre;
@@ -1148,7 +1188,7 @@ function renderQuick() {
 document.querySelectorAll('.padok').forEach(b => b.onclick = () => setPad(false));
 // Save stays in one place above the keypad (owner's choice, beta 75); the keypad has no Save copy
 document.querySelector('.qamt').onclick = () => setPad(true);
-$('amt').addEventListener('click', () => { if ($('amt').readOnly) setPad(true); });
+$('amt').closest('.amtwrap').addEventListener('click', () => { if ($('amt').readOnly) setPad(true); }); // the whole amount card opens the keypad, not only the digits
 const dateLbl = () => `${tl('Date', 'วันที่')} <b>${esc(F.date === ST.today ? tl('Today', 'วันนี้') : F.date === C.addDays(ST.today, -1) ? tl('Yesterday', 'เมื่อวาน') : dl(F.date))}</b>${isPre() ? ' · ' + tl('not deducted', 'ไม่หักยอด') : ''}`;
 const owedToMe = () => Object.entries(C.safeToSpend(ST, ST.today).people).filter(([, v]) => v > 0);
 // Income and Move: same layout as Spend (amount, chips, choices, save)
@@ -1436,13 +1476,14 @@ function renderHist() {
   if (!rows.length) { $('hlist').innerHTML = `<p class="empty">${ST.entries.length ? tl('No entries match this filter.', 'ไม่มีรายการที่ตรงกับตัวกรองนี้') : tl('No entries yet. Tap + to record your first one.', 'ยังไม่มีรายการ · กด + เพื่อจดรายการแรก')}</p>`; return; }
   if (HV === 'detail') {
     const byD = {}; rows.forEach(e => (byD[e.date] = byD[e.date] || []).push(e));
-    $('hlist').innerHTML = Object.keys(byD).map(d => `<div id="m-${cyc(d).start}" style="scroll-margin-top:56px"><div class="day-h"><span>${dow(d)} ${dly(d)}</span><span class="num">${sumLbl(byD[d], tl('mine', 'ส่วนฉัน'))}</span></div><div class="ledger detail">${byD[d].map(rowHTML).join('')}</div></div>`).join('');
+    const canOrd = d => HF === 'all' && !q && byD[d].length > 1; if (REORD && !(byD[REORD] && canOrd(REORD))) REORD = null;
+    $('hlist').innerHTML = Object.keys(byD).map(d => `<div id="m-${cyc(d).start}" style="scroll-margin-top:56px"><div class="day-h"><span>${dow(d)} ${dly(d)}</span>${REORD === d ? '' : `<span class="num">${sumLbl(byD[d], tl('mine', 'ส่วนฉัน'))}</span>`}${canOrd(d) && (REORD === d || openId === null) ? `<button type="button" class="ordbtn${REORD === d ? ' on' : ''}" data-ord="${d}">${REORD === d ? tl('Done', 'เสร็จ') : tl('Order', 'จัดลำดับ')}</button>` : ''}</div><div class="ledger detail${REORD === d ? ' reord' : ''}" data-day="${d}">${REORD === d ? byD[d].map((e, i, a) => ordRowHTML(e, i, a.length)).join('') : byD[d].map(rowHTML).join('')}</div></div>`).join('');
   } else {
     $('hlist').innerHTML = keys.map(k => { const list = byM[k], open = HV === 'compact' || openMonths.has(k);
       return `<div class="ledger" style="padding:0 14px"><button class="mon" id="m-${k}" data-m="${k}" aria-expanded="${open}" style="scroll-margin-top:56px"><span class="mt"><b>${tl('Cycle', 'รอบ')} ${dl(k)} – ${dl(cyc(k).end)}</b><small>${cyc(k).end.slice(0, 4)} · ${list.length} ${tl('entries', 'รายการ')}</small></span><span class="ms"><span class="num">${sumLbl(list, tl('mine', 'ส่วนฉัน'))}</span>${HV === 'month' ? '<span class="chev">›</span>' : ''}</span></button>${open ? list.map(rowHTML).join('') : ''}</div>`; }).join('');
     $('hlist').querySelectorAll('.mon').forEach(b => b.onclick = () => { if (HV !== 'month') return; const k = b.dataset.m; openMonths.has(k) ? openMonths.delete(k) : openMonths.add(k); renderHist(); });
   }
-  bindRows($('hlist'));
+  bindRows($('hlist')); bindOrder($('hlist'));
 }
 function seg2(el, items, cur, onPick) {
   el.innerHTML = items.map(([k, l]) => `<button aria-pressed="${k === cur}" data-k="${k}">${l}</button>`).join('');
@@ -2224,7 +2265,7 @@ function go(s) {
   if (s !== 'add' && F.editingId) F = blankForm();
   if (s !== 'add' && cur === 'add') F.leftAt = Date.now();
   if (s === 'add' && F.leftAt && Date.now() - F.leftAt > 10 * 60000 && !F.fromPlan) F = blankForm(); // an old unsaved amount doesn't come back after 10 minutes
-  PADFRESH = s === 'add' && !!F.amount && !F.editingId;
+  PADFRESH = s === 'add' && !!F.amount; // a kept, prefilled or edited amount: the first digit typed replaces it
   if (s !== 'add') { F.full = false; PAD = false; $('qSheet').hidden = true; closeDetails(); } // a half-written entry is kept for when you come back
   $('helpSheet').hidden = true;
   if (s === 'set') closeSub();

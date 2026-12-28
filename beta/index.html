@@ -247,7 +247,18 @@ input[type=date]{border:1px solid var(--line);background:var(--raise);border-rad
 .preview .btn{width:auto;padding:9px 16px;font-size:14px}
 
 /* history */
-.day-h{font-size:13px;font-weight:600;color:var(--ink-2);display:flex;justify-content:space-between;padding:0 2px 6px}
+.day-h{font-size:13px;font-weight:600;color:var(--ink-2);display:flex;justify-content:space-between;padding:0 2px 6px;align-items:center;gap:8px}
+.day-h .ordbtn{margin-left:auto;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:99px;padding:4px 11px;font-size:12px;min-height:30px}
+.day-h .ordbtn.on{background:var(--ink);color:var(--ground);border-color:var(--ink);font-weight:600}
+.day-h .num{margin-left:auto}.day-h .num+.ordbtn{margin-left:0}
+.reord .orow{display:flex;align-items:center;gap:8px;padding:8px 6px 8px 0;border-bottom:1px solid var(--line);background:var(--surface);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.reord .orow:last-child{border-bottom:0}
+.reord .orow .nm{flex:1;min-width:0}.reord .orow .n1{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.reord .orow .n2{display:block;font-style:normal;font-size:12px;color:var(--ink-3)}
+.reord .grip{width:40px;min-height:44px;display:flex;align-items:center;justify-content:center;font-size:22px;color:var(--ink-3);touch-action:none;cursor:grab}
+.reord .ud{display:flex;flex-direction:column;gap:2px}.reord .ud button{border:1px solid var(--line);background:var(--surface);border-radius:6px;font-size:11px;width:30px;height:22px;color:var(--ink-2);padding:0}
+.reord .ud button:disabled{opacity:.3}
+.reord .orow.lift{position:relative;z-index:3;box-shadow:0 8px 20px rgba(0,0,0,.25);border-radius:12px;outline:2px solid var(--marigold)}
+.reord .ogap{background:repeating-linear-gradient(45deg,transparent,transparent 6px,color-mix(in srgb,var(--marigold) 25%,transparent) 6px,color-mix(in srgb,var(--marigold) 25%,transparent) 12px)}
 .hrow{width:100%;border:0;background:none;text-align:left;display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .ledger > .hwrap:last-child .hrow{border-bottom:0}
 .hrow .av{width:34px;height:34px;border-radius:10px;background:var(--raise);display:grid;place-items:center;color:var(--ink-2);flex:none}
@@ -475,7 +486,7 @@ nav.bar .add{width:54px;height:54px;border-radius:18px;margin-top:-26px}
 .todo.grey .ico{color:var(--ink-2);background:var(--raise)}
 .todo button{color:var(--accent-ink)}
 .todo.danger button{color:#fff}
-#s-add .amount{color:var(--ink)}#s-add .amount::placeholder{color:var(--ink-3)}
+#s-add .amount.fresh{color:var(--ink-3)}#s-add .amount{color:var(--ink)}#s-add .amount::placeholder{color:var(--ink-3)}
 .after{margin:-8px 0 0;text-align:center;font-size:13px;color:var(--ink-2)}.after b{color:var(--ink)}.after b.neg{color:var(--debit)}
 .more{background:var(--surface);border-radius:14px;padding:12px 14px}
 .more summary{cursor:pointer;font-weight:600;font-size:14px;list-style:none;display:flex;align-items:baseline;gap:8px}
@@ -893,6 +904,7 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
     </div>
     <div id="full">
     <div class="amtwrap"><span>฿</span><input class="amount" id="amt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0" aria-label="Amount"></div>
+    <p class="amthint" id="fAmtHint" hidden style="text-align:center" data-en="Type a number to replace this amount" data-th="พิมพ์ตัวเลขใหม่เพื่อแทน">Type a number to replace this amount</p>
     <p class="after" id="afterLbl"></p>
     <div class="padsheet" id="fSheetPad" hidden><div class="qpad" id="fPad"></div><button type="button" class="btn padok ghost" data-en="Done" data-th="เสร็จ">Done</button></div>
     <label class="switch"><span data-en="Date" data-th="วันที่">Date</span><input type="date" id="date"></label>
