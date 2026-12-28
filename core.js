@@ -498,8 +498,11 @@
   function salaryProgress(state, { pay, IN, OUT, pots = [] }) {
     const from = addDays(pay, -3), to = addDays(pay, 10), r = { salary: [], move: [], pots: {} };
     for (const id of pots) r.pots[id] = [];
+    // a move made before payday counts only once this payday's salary is already in (an early salary); before that it is the old cycle's money
+    const salDate = state.entries.filter(e => e.type === 'income' && e.cat === 'salary' && !e.pre && e.to === IN && e.date >= from && e.date <= to).map(e => e.date).sort()[0];
     for (const e of state.entries) {
       if (e.date < from || e.date > to || /^sweep:/.test(e.tag || '') || e.xtra || e.bill || e.pre) continue; // one entry ticks one line: bill payments belong to their bill
+      if (e.type === 'transfer' && e.date < pay && !(salDate && e.date >= salDate)) continue;
       if (e.type === 'income' && e.cat === 'salary' && e.to === IN) r.salary.push(e);
       else if (e.type === 'transfer' && IN !== OUT && e.from === IN && e.to === OUT) r.move.push(e);
       else if (e.type === 'transfer' && isPot(e.to) && (e.from === OUT || e.from === IN) && r.pots[e.to.slice(4)]) r.pots[e.to.slice(4)].push(e);
@@ -523,6 +526,21 @@
     for (const s of starts) { const p = planFor(state, s); for (const id in p.cats) { byCat[id] = (byCat[id] || 0) + p.cats[id]; total += p.cats[id]; } }
     return { byCat, total };
   }
+  // transfers from an account into a pocket that belong to this cycle (see cycleStatus)
+  function potIn(state, cycle) {
+    const early = d => { const sal = state.entries.filter(e => e.type === 'income' && e.cat === 'salary' && !e.pre && e.date >= addDays(d, -3) && e.date < d).map(e => e.date).sort()[0]; return sal || null; };
+    const nextStart = addDays(cycle.end, 1), earlyNext = early(nextStart), earlyThis = early(cycle.start);
+    const by = {}, sweepTag = new RegExp('^sweep:' + cycle.start + '(:|$)'); let xtra = 0, swept = 0;
+    for (const e of state.entries) {
+      if (e.type !== 'transfer' || e.pre || e.off || e.back || !isPot(e.to) || isPot(e.from) || isPerson(e.from)) continue;
+      if (sweepTag.test(e.tag || '')) { swept += e.amount; continue; }
+      if (/^sweep:/.test(e.tag || '')) continue; // an older cycle's sweep
+      const inThis = (e.date >= cycle.start && e.date <= cycle.end && !(earlyNext && e.date >= earlyNext)) || (earlyThis && e.date >= earlyThis && e.date < cycle.start);
+      if (!inThis) continue;
+      if (e.xtra) xtra += e.amount; else { const id = e.to.slice(4); by[id] = (by[id] || 0) + e.amount; }
+    }
+    return { by, xtra, swept };
+  }
   function cycleStatus(state, asOf) {
     const cycle = cycleOf(asOf, state.payday), sum = o => Object.values(o).reduce((a, b) => a + b, 0);
     const plan = planFor(state, cycle.start), by = catSpend(state, cycle.start, cycle.end);
@@ -543,13 +561,21 @@
       start = prev.start;
     }
     const gotSal = state.entries.reduce((t, e) => t + (e.type === 'income' && e.cat === 'salary' && !e.pre && e.date >= cycle.start && e.date <= cycle.end ? e.amount : 0), 0);
-    const overview = { salary: gotSal || plan.salary, salaryIn: gotSal > 0, extra: extraIncome(state, cycle), drew: drewCashflow, pots: sum(plan.pots), bills: plan.bills, spend: sum(by) };
+    // money really moved into pockets this cycle: a planned pocket counts what was planned or what really went in, whichever is more (no double count);
+    // a move made after an early salary belongs to the next cycle; the cycle-close sweep is counted on its own below
+    const potMoves = potIn(state, cycle), saved = {};
+    for (const id of new Set([...Object.keys(plan.pots), ...Object.keys(potMoves.by)])) saved[id] = Math.max(plan.pots[id] || 0, potMoves.by[id] || 0);
+    const drew = state.entries.reduce((a, e) => a + (e.type === 'transfer' && !e.pre && !e.back && !e.off && e.from === 'pot:cashflow' && !isPot(e.to) && e.date >= cycle.start && e.date <= asOf ? e.amount : 0), 0); // pocket to pocket is only a move
+    const overview = { salary: gotSal || plan.salary, salaryIn: gotSal > 0, extra: extraIncome(state, cycle), drew, pots: sum(saved) + potMoves.xtra, potsPlanned: sum(plan.pots), potsExtra: sum(saved) - sum(plan.pots) + potMoves.xtra, bills: plan.bills, spend: sum(by) };
     { // money going to investments, per account: what was planned by bills or what really went in, whichever is more (no double count)
       const end = cycle.end.slice(0, 7), by = {};
       for (const b of state.bills || []) if (b.to && isInvest(state, b.to) && !isPot(b.from) && !(b.paidUntil && end <= b.paidUntil) && !(b.until && end > b.until)) { (by[b.to] ||= { planned: 0, actual: 0 }).planned += b.amount; overview.bills -= b.amount; }
       for (const e of invested(state, cycle.start, cycle.end).list) (by[e.to] ||= { planned: 0, actual: 0 }).actual += e.amount;
       overview.investBy = by; overview.invest = Object.values(by).reduce((t, x) => t + Math.max(x.planned, x.actual), 0); }
     overview.inTotal = overview.salary + overview.extra + overview.drew; overview.outTotal = overview.pots + overview.bills + overview.spend + overview.invest; overview.left = overview.inTotal - overview.outTotal;
+    // closing the cycle puts what is left into pockets: the cycle then ends at 0; anything swept beyond what was left is older money, not overspending
+    overview.leftBefore = overview.left; overview.swept = potMoves.swept;
+    const fromCycle = Math.min(potMoves.swept, Math.max(0, overview.left)); overview.sweptOld = potMoves.swept - fromCycle; overview.left -= fromCycle;
     return { overview, cycle, left, cats, drewCashflow, cashflow, belowFloor, overStreak };
   }
 
