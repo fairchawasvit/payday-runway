@@ -337,6 +337,9 @@ nav.bar .add svg{width:24px;height:24px;stroke-width:2.2}
 .toast button{border:0;background:transparent;color:var(--marigold);font-weight:700;padding:0;white-space:nowrap;flex:none}.toast span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.toast{max-width:calc(100vw - 32px);width:max-content}
 /* v3 layout */
 .runway details.why{border-top:1px solid var(--line);padding-top:10px}
+.runway .bind{display:inline-block;margin:2px 0 10px;padding:3px 10px;border-radius:10px;background:rgba(255,255,255,.1);font-size:12.5px;color:rgba(255,255,255,.9)}
+.runway .btn.pullbtn{width:100%;margin:10px 0 4px;background:transparent;color:#f4c37a;border:1.5px solid #f4c37a}
+.why .oq{font-size:12px;color:rgba(255,255,255,.6);display:block}.why .calch{margin:12px 0 2px;font-size:12px;color:rgba(255,255,255,.6)}
 .why summary{cursor:pointer;font-size:13px;color:var(--marigold-text);font-weight:600;list-style:none}
 .why summary::after{content:" ▾"}.why[open] summary::after{content:" ▴"}
 .why #calc .ln{padding:8px 0;font-size:14px}
@@ -784,11 +787,13 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
     <p class="sample" id="sampleNote" hidden data-en="You are looking at sample data. Erase it in Settings to start with your own." data-th="นี่คือข้อมูลตัวอย่าง ลบได้ในตั้งค่าเพื่อเริ่มใช้ของจริง">Sample data.</p>
 
     <div class="runway">
-      <div class="label" data-en="Safe to spend this cycle" data-th="ใช้ได้จริงถึงจบรอบ">Safe to spend this cycle</div>
+      <div class="label" id="heroLbl" data-en="Left to spend this cycle" data-th="รอบนี้ใช้ได้อีก">Left to spend this cycle</div>
       <div class="big num"><small>฿</small><span id="avail"></span></div>
+      <p class="bind" id="heroBind" hidden></p>
       <div class="rrow"><span id="perDayLbl"></span><span id="perDay"></span></div>
       <p class="herowhy" id="heroWhy" hidden></p>
-      <details class="why" id="why"><summary data-en="Where this number comes from" data-th="ตัวเลขนี้มาจากไหน">Where this number comes from</summary><div id="calc"></div></details>
+      <button type="button" class="btn ghost pullbtn" id="heroPull" hidden data-en="Take it from a pocket" data-th="ดึงจากกองไหน?">Take it from a pocket</button>
+      <details class="why" id="why"><summary data-en="Other numbers" data-th="ตัวเลขอื่น">Other numbers</summary><div id="calc"></div></details>
     </div>
 
     <div class="endcard" id="endCard" hidden></div>
