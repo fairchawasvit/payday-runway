@@ -1072,7 +1072,7 @@ function renderAdd() {
   }
   if (isI) {
     fixIncTo();
-    seg($('incTo'), withCur(F.incCat === '__credit' ? liveCards() : [...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], F.to).map(a => [a, esc(acct(a))]), F.to, k => { F.to = k; });
+    seg($('incTo'), withCur(F.incCat === '__credit' ? liveCards() : [...[...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], ...incPots()], F.to).map(a => [a, esc(C.isPot(a) ? tl('Pocket ', 'กอง ') + acct(a) : acct(a))]), F.to, k => { F.to = k; });
     seg($('incCats'), [...ST.incCats.filter(c => !c.arch || c.id === F.incCat).map(c => [c.id, esc(L === 'th' ? c.th : c.en)]), ...(liveCards().length || F.incCat === '__credit' ? [['__credit', esc(tl('Card cash back', 'เงินคืนเข้าบัตร'))]] : [])], F.incCat, k => { F.incCat = k; renderAdd(); });
     $('hoursRow').hidden = F.incCat !== 'side' || !ST.helpRate;
     $('hoursLbl').textContent = tl(`Hours × ฿${fm0(ST.helpRate)}`, `ชั่วโมง × ฿${fm0(ST.helpRate)}`);
@@ -1280,7 +1280,10 @@ function saveBuy() { const e = buyEntry(), v = C.validate(ST, e, { editingId: F.
   const ed = F.editingId; commit(e, { editingId: ed, msg: tl(`Saved: bought ${e.name} ฿${fm(e.amount)}`, `บันทึกแล้ว · ซื้อ ${e.name} ฿${fm(e.amount)}`) });
   const from = F.tFrom; F = { ...blankForm(), type: 'transfer', tFrom: from, tTo: BUY }; if (ed) go('hist'); else renderAdd(); }
 // card cash back goes only onto a card (one card: picked for you); every other income only into an account
+// interest or a gift that lands straight in a pocket: never salary, card cash back or a friend paying back
+const incPots = () => ['salary', '__credit', '__repay'].includes(F.incCat) ? [] : ST.pots.filter(p => !p.arch).map(p => 'pot:' + p.id);
 function fixIncTo() {
+  if (C.isPot(F.to) && !incPots().includes(F.to)) F.to = ST.spendTo;
   const old = F.editingId && ST.entries.find(x => x.id === F.editingId); if (old && old.to === F.to && (old.type === 'credit') === (F.incCat === '__credit')) return; // editing keeps where an old entry went
   if (F.incCat === '__credit') { if (!C.isCard(F.to)) F.to = liveCards().length === 1 ? liveCards()[0] : ''; }
   else if (!F.to || (C.isCard(F.to) && !(F.incCat === '__repay' && isRefund(F.repay)))) F.to = ST.spendTo;
@@ -1376,7 +1379,7 @@ const moveOpts = all => { const list = ACCTS_MOVE().filter(a => all || !C.isCard
     if (g.length) out.push(['', h], ...mk, ...g.map(a => [a, acct(a)])); }
   return out; };
 $('qTo').onclick = () => sheet(tl('To', 'ไปที่'), [...(C.isInvest(ST, F.tFrom) ? [['', tl('Inside this account', 'ในบัญชีนี้')], [BUY, buyLabel()]] : []), ...moveOpts(true)], F.tTo, k => { F.tTo = k; closeSheet(); });
-$('qFrom').onclick = () => F.type === 'income' ? sheet(F.incCat === '__credit' ? tl('Onto card', 'เข้าบัตร') : tl('Into', 'เข้าบัญชี'), withCur(F.incCat === '__credit' ? liveCards() : [...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], F.to).map(a => [a, acct(a)]), F.to, k => { F.to = k; closeSheet(); })
+$('qFrom').onclick = () => F.type === 'income' ? sheet(F.incCat === '__credit' ? tl('Onto card', 'เข้าบัตร') : tl('Into', 'เข้าบัญชี'), [...withCur(F.incCat === '__credit' ? liveCards() : [...liveAccts(), ...(F.incCat === '__repay' && isRefund(F.repay) ? liveCards() : [])], C.isPot(F.to) ? '' : F.to).map(a => [a, acct(a)]), ...(incPots().length ? [['', tl('Or straight into a pocket', 'หรือเข้ากองตรงๆ')], ...incPots().map(a => [a, acct(a)])] : [])], F.to, k => { F.to = k; closeSheet(); }, incPots().length ? `<p class="qsnote">${tl('Money put in a pocket does not count as spending money this cycle', 'เข้ากองแล้ว ไม่นับเป็นเงินใช้จ่ายรอบนี้')}</p>` : '')
   : F.type === 'transfer' ? sheet(tl('From', 'จาก'), moveOpts(false), F.tFrom, k => { F.tFrom = k; if (F.tTo === BUY && !C.isInvest(ST, k)) F.tTo = ST.spendTo; closeSheet(); }) : sheet(tl('Paid with', 'จ่ายด้วย'), ACCTS_SPEND().map(k => [k, k === 'POT' ? tl('Pocket', 'กอง') : acct(k)]), F.from, k => {
   if (k === 'POT') return sheet(tl('Which pocket', 'กองไหน'), ST.pots.filter(p => !p.arch).map(p => ['pot:' + p.id, pn(p)]), 'pot:' + F.pot, x => { F.from = 'POT'; F.pot = x.slice(4); closeSheet(); });
   F.from = k; closeSheet();
