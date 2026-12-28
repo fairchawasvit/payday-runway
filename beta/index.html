@@ -159,6 +159,7 @@ input::placeholder{color:var(--ink-3);opacity:1}
 .group{display:flex;flex-direction:column;gap:8px}
 .group > span{font-size:13px;color:var(--ink-2)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip.addf{border-style:dashed;color:var(--muted)}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:7px 13px;font-size:14px;transition:background .15s,color .15s}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--ground);border-color:var(--ink)}
 .seg{display:grid;grid-template-columns:repeat(4,1fr);background:var(--raise);border-radius:12px;padding:3px;gap:3px}
@@ -234,7 +235,7 @@ input[type=date]{border:1px solid var(--line);background:var(--raise);border-rad
 .xbtn{border:0;background:transparent;color:var(--debit);font-size:17px;line-height:1;padding:4px 6px;cursor:pointer}
 .ln .lnsub{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)}
 .ln .lnsub .sel{max-width:none}
-.addrow{display:flex;gap:8px;padding:10px 0 4px}
+.addrow[hidden]{display:none}.addrow{display:flex;gap:8px;padding:10px 0 4px}
 .addrow input{flex:1;min-width:0;border:1px dashed var(--line);background:transparent;border-radius:10px;padding:8px 10px;font-size:14px}
 .addrow button{border:0;background:var(--ink);color:var(--ground);border-radius:10px;padding:8px 14px;font-weight:600;font-size:14px}
 .swatches{display:flex;flex-wrap:wrap;gap:10px;padding:6px 0}
@@ -929,14 +930,14 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <label class="switch"><span data-en="From" data-th="จาก">From</span><select id="tFrom" class="sel"></select></label>
       <label class="switch"><span data-en="To" data-th="ไป">To</span><select id="tTo" class="sel"></select></label>
     </div>
-    <details class="more" id="moreBox"><summary><span data-en="More details" data-th="รายละเอียดเพิ่มเติม">More details</span> <small id="moreHint" data-en="place · friends · note" data-th="ร้าน · ออกให้เพื่อน · โน้ต">place · friends · note</small></summary>
+    <details class="more" id="moreBox"><summary><span data-en="More details" data-th="รายละเอียดเพิ่มเติม">More details</span> <small id="moreHint" data-en="place · note · friends" data-th="ร้าน · โน้ต · ออกให้เพื่อน">place · note · friends</small></summary>
     <div class="group" id="gPlace"><span data-en="Place" data-th="ร้าน">Place</span>
       <input class="note" id="place" autocomplete="off" data-ph-en="7-Eleven, Lotus…" data-ph-th="7-Eleven, Lotus…" placeholder="7-Eleven, Lotus…">
       <div class="chips" id="placeChips"></div></div>
+    <div class="group" id="gNote"><span data-en="Note" data-th="โน้ต">Note</span><input class="note" id="note" autocomplete="off" data-ph-en="e.g. birthday gift" data-ph-th="เช่น ซื้อของขวัญ" placeholder="e.g. birthday gift"></div>
     <div class="group" id="gSplit"><span data-en="Paid for friends too?" data-th="ออกให้เพื่อนด้วยไหม?">Paid for friends too?</span><div class="chips" id="people"></div>
-      <div class="addrow"><input id="newFriend" autocomplete="off" data-ph-en="New name" data-ph-th="ชื่อใหม่" placeholder="New name" aria-label="New name"><button type="button" id="addFriend" data-en="Add" data-th="เพิ่ม">Add</button></div>
+      <div class="addrow" id="friendRow" hidden><input id="newFriend" autocomplete="off" data-ph-en="New friend's name" data-ph-th="ชื่อเพื่อนใหม่" placeholder="New friend's name" aria-label="New friend's name"><button type="button" id="addFriend" data-en="Add" data-th="เพิ่ม">Add</button></div>
       <div class="ledger" id="shares" hidden></div></div>
-    <div class="group" id="gNote"><span data-en="Note" data-th="โน้ต">Note</span><input class="note" id="note" autocomplete="off" data-ph-en="Optional" data-ph-th="ไม่บังคับ" placeholder="Optional"></div>
     </details>
 
     <div class="routes" id="where" hidden></div>

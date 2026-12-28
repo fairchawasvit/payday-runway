@@ -1059,8 +1059,9 @@ function renderAdd() {
       if (F.placeDel) { const before = ST.places; ST.places = ST.places.filter(x => x !== p); undoStack = () => { ST.places = before; }; persist(); toast(tl(`Removed ${p.n} from suggestions`, `ลบ ${p.n} ออกจากรายการแนะนำแล้ว`), true); renderAdd(); return; }
       F.place = p.n; if (!catPicked()) { F.cat = p.c; F.dCatSet = true; } renderAdd(); }); // a shop fills the category only when none was picked by hand
     if ($('placeDel')) $('placeDel').onclick = () => { F.placeDel = !F.placeDel; renderAdd(); };
-    $('people').innerHTML = withCur(friendList(), null).concat(F.split.filter(p => !friendList().includes(p))).map(p => `<button type="button" class="chip" aria-pressed="${F.split.includes(p)}" data-p="${esc(p)}">${esc(p)}</button>`).join('');
-    $('people').querySelectorAll('button').forEach(b => b.onclick = () => { const p = b.dataset.p; F.split = F.split.includes(p) ? F.split.filter(x => x !== p) : [...F.split, p]; delete F.custom[p]; F.confirmed = false; renderAdd(); });
+    $('people').innerHTML = withCur(friendList(), null).concat(F.split.filter(p => !friendList().includes(p))).map(p => `<button type="button" class="chip" aria-pressed="${F.split.includes(p)}" data-p="${esc(p)}">${esc(p)}</button>`).join('') + `<button type="button" class="chip addf" id="newFriendChip">${tl('+ New friend', '+ เพื่อนใหม่')}</button>`;
+    $('newFriendChip').hidden = !$('friendRow').hidden; $('newFriendChip').onclick = () => { $('friendRow').hidden = false; $('newFriendChip').hidden = true; $('newFriend').focus(); };
+    $('people').querySelectorAll('button[data-p]').forEach(b => b.onclick = () => { const p = b.dataset.p; F.split = F.split.includes(p) ? F.split.filter(x => x !== p) : [...F.split, p]; delete F.custom[p]; F.confirmed = false; renderAdd(); });
     const total = C.toSatang(F.amount), sh = sharesFor(total);
     $('shares').hidden = !F.split.length;
     if (F.split.length && !(total > 0)) { $('shares').innerHTML = `<p class="qhint">${tl('Enter the amount first; then each share shows here (equal by default, tap a number to change it)', 'ใส่ยอดเงินก่อน แล้วส่วนของแต่ละคนจะขึ้นตรงนี้ (หารเท่ากันให้ก่อน แตะตัวเลขเพื่อแก้ได้)')}</p>`; } else {
@@ -1106,7 +1107,7 @@ function renderAdd() {
     $('afterLbl').innerHTML = then === now ? tl('What you can spend stays the same', 'ยอดใช้ได้ไม่เปลี่ยน') : `${tl('Left to spend after this', 'หลังจดแล้วรอบนี้ใช้ได้อีก')} <b class="num ${then < 0 ? 'neg' : ''}">${then < 0 ? '−' : ''}฿${fm(Math.abs(then))}</b>`;
   } else $('afterLbl').textContent = '';
   const mo = $('moreBox'); if (!mo.dataset.bound) { mo.dataset.bound = 1; mo.ontoggle = () => { F.more = mo.open; }; }
-  mo.hidden = !isX && !isI && !isT; $('moreHint').textContent = isX ? tl('place · friends · note', 'ร้าน · ออกให้เพื่อน · โน้ต') : tl('note', 'โน้ต');
+  mo.hidden = !isX && !isI && !isT; $('moreHint').textContent = isX ? tl('place · note · friends', 'ร้าน · โน้ต · ออกให้เพื่อน') : tl('note', 'โน้ต');
 mo.open = !!(F.more || F.place.trim() || F.note.trim() || F.split.length);
   $('msgs').innerHTML = v.errors.map(x => `<div class="msg err">${esc(tr(x.msg))}</div>`).join('') + v.warnings.map(x => `<div class="msg warn">${esc(tr(x.msg))}</div>`).join('');
   $('save').disabled = !v.ok;
@@ -1202,7 +1203,7 @@ function renderQuick() {
   const dLbl = F.date === ST.today ? tl('Today', 'วันนี้') : F.date === C.addDays(ST.today, -1) ? tl('Yesterday', 'เมื่อวาน') : dl(F.date);
   $('qDate').innerHTML = `${tl('Date', 'วันที่')} <b>${esc(dLbl)}</b>${isPre() ? ' · ' + tl('not deducted', 'ไม่หักยอด') : ''}`;
   { const bl = F.bill && C.billStatus(ST, ST.today).find(x => x.id === F.bill), got = [bl ? billName(bl) : '', F.place.trim(), F.split.length ? tl('split: ', 'หาร: ') + (C.toSatang(F.amount || 0) > 0 ? sharesFor(C.toSatang(F.amount)).map(x => `${x.p} ${fm0(x.amount)}`).join(', ') + tl(' · me ', ' · ฉัน ') + fm0(C.toSatang(F.amount) - sharesFor(C.toSatang(F.amount)).reduce((t, x) => t + x.amount, 0)) : F.split.join(', ')) : '', F.note.trim() ? tl('note', 'โน้ต') : ''].filter(Boolean);
-    $('qMore').innerHTML = got.length ? `<b>${esc(got.join(' · '))}</b>` : tl('+ Details: bill, shop, friends, note', '+ รายละเอียด: บิล ร้าน เพื่อน โน้ต'); }
+    $('qMore').innerHTML = got.length ? `<b>${esc(got.join(' · '))}</b>` : tl('+ Details: bill, shop, note, friends', '+ รายละเอียด: บิล ร้าน โน้ต เพื่อน'); }
   const picked = F.qcat && live.some(c => c.id === F.qcat) ? F.qcat : F.bill && F.cat && !F.qcat ? F.cat : ''; // a bill brings its own category, even one not shown as a tile
   $('qHint').textContent = !amt ? tl('Tap the amount to type it, then pick a category', 'แตะที่ยอดเงินเพื่อใส่ตัวเลข แล้วเลือกหมวด') : !picked ? tl('Pick a category', 'เลือกหมวด') : tl('Check, then tap Save', 'ตรวจแล้วกดบันทึก');
   $('qCats').classList.toggle('ready', amt > 0 && !picked);
@@ -1387,12 +1388,12 @@ $('qDate').onclick = () => {
   $('qsDate').onblur = () => { if (C.isDate($('qsDate').value)) closeSheet(); };
 };
 // "Details" opens over the keypad; the real form parts move into the sheet and back, so nothing is lost
-const D_PARTS = ['gBill', 'gPlace', 'gSplit', 'gNote'].map(id => { const n = $(id); return { n, parent: n.parentNode, next: n.nextSibling }; });
+const D_PARTS = ['gBill', 'gPlace', 'gNote', 'gSplit'].map(id => { const n = $(id); return { n, parent: n.parentNode, next: n.nextSibling }; });
 $('qMore').onclick = () => { if (F.type !== 'expense') { sheet(tl('Note', 'โน้ต'), [], '', () => {}, `<input class="note" id="qsNote" autocomplete="off" placeholder="${tl('Optional', 'ไม่บังคับ')}" value="${esc(F.note)}">`); $('qsNote').oninput = ev => { F.note = ev.target.value; }; return; } F.dOpen = true; F.dCatSet = false; if (F.qcat) F.cat = F.qcat; PAD = false; D_PARTS.forEach(x => $('dSlot').appendChild(x.n)); $('dSheet').hidden = false; renderAdd(); };
 // a category the owner chose (a tile, a pick in the sheet, or the one an edited entry already has) is never replaced by a shop's remembered one
 const catPicked = () => !!(F.catHand || F.qcat || F.editingId);
 function closeDetails() {
-  if (!F.dOpen) return; flushFriend(); F.dOpen = false; $('dSheet').hidden = true;
+  if (!F.dOpen) return; flushFriend(); $('friendRow').hidden = true; F.dOpen = false; $('dSheet').hidden = true;
   [...D_PARTS].reverse().forEach(x => x.parent.insertBefore(x.n, x.next));
   if (F.dCatSet && F.cat) F.qcat = ST.cats.some(c => c.id === F.cat && !c.arch) ? F.cat : ''; // only a bill, shop or category picked in the sheet changes the tile (an archived one falls back to the bill's own category)
   renderAdd();
