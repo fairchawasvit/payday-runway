@@ -275,6 +275,11 @@ input[type=date]{border:1px solid var(--line);background:var(--raise);border-rad
 .tl li span:first-child{color:var(--ink-2)}
 .tl li b{font-weight:500;text-align:right}
 /* density */
+.hcyc{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.hcsel{position:relative;display:inline-flex;align-items:center}
+.hcsel select{position:absolute;inset:0;opacity:0;width:100%;font-size:16px}
+.hsum{background:var(--surface);border-radius:14px;padding:10px 14px;margin:8px 0;font-size:14px;line-height:1.8}
+.hsum>div{display:flex;justify-content:space-between}.hsum .h{font-size:13px;font-weight:700;color:var(--ink-3)}
 .mjump{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;gap:6px;overflow-x:auto;padding:8px 0;background:var(--ground);scrollbar-width:none}
 .mjump button{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:5px 12px;font-size:13px;white-space:nowrap}
 .crow{width:100%;border:0;background:none;text-align:left;display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
@@ -382,7 +387,7 @@ nav.bar .add svg{width:24px;height:24px;stroke-width:2.2}
 .runway .day.pay{color:#6fe0ad}.runway .day.pay i{border-color:#6fe0ad}
 .runway .day i{background:rgba(255,255,255,.12)}
 .runway .perday,.runway details.why{border-color:rgba(255,255,255,.14)}
-.runway .big.neg{color:#ff9b85}
+.runway .big.neg{color:#ff9b85}.runway .hcalc{margin:6px 0 10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14);font-size:13px;line-height:1.75;color:rgba(255,255,255,.85)}.runway .hcalc>div{display:flex;justify-content:space-between;gap:10px}.runway .hcalc .t{font-weight:700;color:#fff;border-top:1px solid rgba(255,255,255,.14);margin-top:2px;padding-top:2px}.runway .hcalc p{margin:4px 0 0;font-size:12px;color:#f4c37a}.runway .btn.heroSal{width:100%;margin:12px 0 4px;background:var(--accent,#c27a1e);color:#fff;border:0;min-height:48px;font-weight:600;font-size:15px}
 .why #calc .ln{border-color:rgba(255,255,255,.1)}.why #calc .k,.why #calc .k small{color:rgba(255,255,255,.7)}.why #calc .neg{color:#ffad99}.why #calc .ln.sum .k{color:#fff}
 .sico{width:34px;height:34px;border-radius:10px;background:var(--raise);display:grid;place-items:center;color:var(--ink-2);flex:none;margin-right:12px}
 .stxt{flex:1;display:flex;flex-direction:column;min-width:0}.stxt .ssub{font-size:13px;font-weight:400;color:var(--ink-3)}
@@ -564,7 +569,7 @@ summary{min-height:44px;display:flex;align-items:center}
 .btn.link{min-height:44px}
 .prow .field,.ed .field{min-height:44px}
 .al .ck{width:44px;height:44px;border-radius:10px}
-#mjump button{min-height:44px}
+#hcyc .chip{min-height:44px}
 /* keypad quick entry */
 #full{display:flex;flex-direction:column;gap:16px}
 #quick{display:flex;flex-direction:column;gap:8px;margin-top:-6px}
@@ -796,8 +801,10 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <div class="label" id="heroLbl" data-en="Left to spend this cycle" data-th="รอบนี้ใช้ได้อีก">Left to spend this cycle</div>
       <div class="big num"><small>฿</small><span id="avail"></span></div>
       <p class="bind" id="heroBind" hidden></p>
+      <div class="hcalc" id="heroCalc" hidden></div>
       <div class="rrow"><span id="perDayLbl"></span><span id="perDay"></span></div>
       <p class="herowhy" id="heroWhy" hidden></p>
+      <button type="button" class="btn heroSal" id="heroSal" hidden></button>
       <button type="button" class="btn ghost pullbtn" id="heroPull" hidden data-en="Take it from a pocket" data-th="ดึงจากกองไหน?">Take it from a pocket</button>
       <details class="why" id="why"><summary data-en="Other numbers" data-th="ตัวเลขอื่น">Other numbers</summary><div id="calc"></div></details>
     </div>
@@ -960,14 +967,15 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
     <div class="top"><div><h1 data-en="History" data-th="ประวัติ">History</h1><div class="cycle" data-en="Tap an entry to see or edit it" data-th="แตะรายการเพื่อดูหรือแก้ไข">Tap an entry</div></div><button class="lang" id="histBack" hidden>Back</button></div>
     <div class="tabs2 hs" style="grid-template-columns:repeat(3,1fr)"><button data-hs="hist" data-en="Entries" data-th="รายการ">Entries</button><button data-hs="sum:m" data-en="This cycle" data-th="สรุปรอบนี้">This cycle</button><button data-hs="sum:y" data-en="Whole year" data-th="สรุปทั้งปี">Whole year</button></div>
     <div class="hqbar"><input class="note" id="hq" type="search" data-ph-en="Search place, note, friend…" data-ph-th="ค้นหาร้าน โน้ต เพื่อน…" placeholder="Search" aria-label="Search"><button type="button" class="fbtn" id="hfBtn" aria-expanded="false" aria-controls="hfPanel"><span data-en="Filter" data-th="ตัวกรอง">Filter</span><i class="fdot" id="hfDot" hidden></i></button></div>
+    <div class="chips hcyc" id="hcyc" role="group" aria-label="Cycle"></div>
     <div class="fpill" id="hfPill"></div>
+    <div class="hsum" id="hsum" hidden></div>
     <div class="fpanel" id="hfPanel" hidden>
       <div class="seg seg3" id="hv" role="group" aria-label="View"></div>
       <h4 data-en="Type" data-th="ประเภท">Type</h4><div class="chips frow" id="hfType"></div>
       <h4 data-en="Account" data-th="บัญชี">Account</h4><div class="chips frow" id="hfAcct"></div>
       <div id="hfCardW" hidden><h4 data-en="Cards" data-th="บัตร">Cards</h4><div class="chips frow" id="hfCard"></div></div>
       <div id="hfPplW"><h4 data-en="People (recent)" data-th="คน (ล่าสุด)">People</h4><div class="chips frow" id="hfPpl"></div></div>
-      <div id="mjumpW"><h4 data-en="Go to cycle" data-th="ไปที่รอบ">Go to cycle</h4><div class="chips frow" id="mjump"></div></div>
     </div>
     <div id="hlist" style="display:flex;flex-direction:column;gap:14px"></div>
   </section>
