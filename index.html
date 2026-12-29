@@ -298,6 +298,7 @@ input[type=date]{border:1px solid var(--line);background:var(--raise);border-rad
 .tinfo{margin:0 0 12px;background:var(--raise);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:4px;font-size:13px}
 .tinfo div{display:flex;justify-content:space-between;gap:10px}.tinfo span{color:var(--ink-3)}.tinfo b{font-weight:500}
 /* nav */
+body.kb nav.bar{display:none}
 nav.bar{position:fixed;inset:auto 0 0;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);
   border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -350,6 +351,8 @@ nav.bar .add svg{width:24px;height:24px;stroke-width:2.2}
 .toast button{border:0;background:transparent;color:var(--marigold);font-weight:700;padding:0;white-space:nowrap;flex:none}.toast span{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.toast{max-width:calc(100vw - 32px);width:max-content}
 /* v3 layout */
 .runway details.why{border-top:1px solid var(--line);padding-top:10px}
+.runway .hlinks{display:flex;justify-content:space-between;gap:10px;margin-top:10px;padding-top:6px;border-top:1px solid rgba(255,255,255,.14)}.runway .hlinks button{background:none;border:0;color:#f0b35a;font:inherit;font-size:14px;font-weight:600;min-height:44px;padding:0}
+.runway .hcalc.shut{display:none}.runway details.why>summary{display:none}.runway details.why:not([open]){display:none}.runway details.why[open]{border-top:0;margin-top:0}
 .runway .bind.done{background:rgba(127,214,160,.16);color:#bfe8cf}
 .runway .bind{display:inline-block;margin:2px 0 10px;padding:3px 10px;border-radius:10px;background:rgba(255,255,255,.1);font-size:12.5px;color:rgba(255,255,255,.9)}
 .runway .btn.pullbtn{width:100%;margin:10px 0 4px;background:transparent;color:#f4c37a;border:1.5px solid #f4c37a}
@@ -810,22 +813,23 @@ input[type=month].field,input[type=month]{padding-right:4px;padding-left:8px}
       <p class="herowhy" id="heroWhy" hidden></p>
       <button type="button" class="btn heroSal" id="heroSal" hidden></button>
       <button type="button" class="btn ghost pullbtn" id="heroPull" hidden data-en="Take it from a pocket" data-th="ดึงจากกองไหน?">Take it from a pocket</button>
+      <div class="hlinks" id="hLinks"><button type="button" id="calcBtn" aria-expanded="false" aria-controls="heroCalc"></button><button type="button" id="whyBtn" aria-expanded="false" aria-controls="why"></button></div>
       <details class="why" id="why"><summary data-en="Other numbers" data-th="ตัวเลขอื่น">Other numbers</summary><div id="calc"></div></details>
     </div>
 
+    <div class="sec" id="ovCard" hidden></div>
+
     <div class="endcard" id="endCard" hidden></div>
 
-    <div class="sec" id="ovCard" hidden></div>
+    <div class="sec">
+      <h2><span class="h" data-en="To do" data-th="ต้องจัดการ">To do</span><span id="todoN"></span></h2>
+      <div id="todo" class="todos"></div>
+    </div>
 
     <div class="sec" id="catSec" hidden>
       <h2><span class="h" data-en="Categories" data-th="หมวด">Categories</span><span id="catLeft"></span></h2>
       <p class="hint" id="catPartial" hidden style="margin:-4px 0 8px"></p>
       <div class="ledger hcats" id="hcats"></div>
-    </div>
-
-    <div class="sec">
-      <h2><span class="h" data-en="To do" data-th="ต้องจัดการ">To do</span><span id="todoN"></span></h2>
-      <div id="todo" class="todos"></div>
     </div>
 
     <div class="sec" hidden>

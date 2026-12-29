@@ -297,6 +297,7 @@ function home() {
   $('cycleLbl').textContent = `${tl('Cycle', 'รอบ')} ${dl(cyc.start)} – ${dly(cyc.end)}`;
   // one main number: this cycle's own money (in − out) or what the accounts can really pay, whichever is less
   const csH = C.cycleStatus(ST, ST.today), ovH = csH.overview, cl = ST.setupDone ? ovH.left : r.safe, byCycle = cl < r.safe, m = byCycle ? cl : r.safe, closedH = ST.setupDone && ovH.swept > 0 && ovH.left === 0; // after the cycle-close sweep the cycle ends at 0
+  HERO_M = m;
   $('avail').textContent = fm(Math.abs(m)); $('avail').previousElementSibling.textContent = m < 0 ? '−฿' : '฿';
   $('avail').closest('.big').classList.toggle('neg', m < 0);
   { const lb = $('heroLbl'), over = byCycle && cl < 0;
@@ -345,13 +346,19 @@ function home() {
       sb.textContent = tl(`Record salary ฿${fm(sal)}`, `จดเงินเดือน ฿${fm(sal)}`);
       sb.onclick = () => { F = { ...blankForm(), type: 'income', incCat: 'salary', to: ST.salaryTo, amount: (sal / 100).toFixed(2), picked: true }; go('add'); };
     }
-    const showC = ST.setupDone && !wait && !closedH; hc.hidden = !showC;
+    const showC = ST.setupDone && !wait && !closedH; hc.hidden = !showC; hc.classList.toggle('shut', !CALC_OPEN);
+    { const cb = $('calcBtn'), wb = $('whyBtn'), wy = $('why'); cb.hidden = !showC;
+      cb.textContent = tl('How it adds up', 'คิดจากอะไร') + (CALC_OPEN ? ' ▴' : ' ▾'); cb.setAttribute('aria-expanded', String(CALC_OPEN));
+      cb.onclick = () => { CALC_OPEN = !CALC_OPEN; render(); };
+      wb.hidden = wy.hidden; wb.textContent = tl('Money in accounts', 'เงินในบัญชี') + (wy.open ? ' ▴' : ' ›'); wb.setAttribute('aria-expanded', String(wy.open));
+      wb.onclick = () => { wy.open = !wy.open; wb.textContent = tl('Money in accounts', 'เงินในบัญชี') + (wy.open ? ' ▴' : ' ›'); wb.setAttribute('aria-expanded', String(wy.open)); };
+      $('hLinks').hidden = cb.hidden && wb.hidden; }
     if (showC) {
       if (byCycle && cl >= 0) $('heroBind').hidden = true; // the lines below say it
       const inn = ovH.salary + ovH.extra + ovH.drew, row = (k, v, cls = '') => `<div class="${cls}"><span>${k}</span><span class="num">${v}</span></div>`;
       hc.innerHTML = row(ovH.extra || ovH.drew ? tl('In (salary + other)', 'รับ (เงินเดือน + อื่นๆ)') : tl('In (salary)', 'รับ (เงินเดือน)'), fm(inn))
-        + (ovH.bills ? row(tl('− bills', '− บิล'), fm(ovH.bills)) : '') + (ovH.pots ? row(tl('− to pockets', '− เข้ากอง'), fm(ovH.pots)) : '')
-        + (ovH.invest ? row(tl('− invested', '− ลงทุน'), fm(ovH.invest)) : '') + row(tl('− spent so far', '− ใช้ไปแล้ว'), fm(ovH.spend))
+        + (ovH.bills ? row(tl('− planned bills', '− บิลตามแผน'), fm(ovH.bills)) : '') + (ovH.pots ? row(tl('− to pockets', '− เข้ากอง'), fm(ovH.pots)) : '')
+        + (ovH.invest ? row(tl('− invested', '− ลงทุน'), fm(ovH.invest)) : '') + row(tl('− paid so far', '− จ่ายไปแล้ว'), fm(ovH.spend))
         + row(tl('= this cycle can still spend', '= รอบนี้ใช้ได้อีก'), (cl < 0 ? '−' : '') + fm(Math.abs(cl)), 't')
         + (m !== cl ? `<p>${tl(`The number above is lower: money in accounts can pay ฿${fm(r.safe)}`, `เลขด้านบนน้อยกว่า เพราะเงินในบัญชีจ่ายได้แค่ ฿${fm(r.safe)}`)}</p>` : '');
     }
@@ -583,11 +590,12 @@ function endCard() {
   el.hidden = false;
 }
 let END_EXP = null, END_OPEN = false, CAT_ALL = false, OV_OPEN = false; // Home stays short: the close card and the full category list open on request
+let HERO_M = null, CALC_OPEN = false; // home: the how-it's-made lines and the cycle overview stay folded until asked for
 let endTop = {}; // the goal-pocket top-up form on the end-of-cycle card: { start, open, v: { potId: text } }
 // one bar per category: grey toward the budget, marigold when nearly used, hatched red past it
 // the whole cycle at a glance: categories may be over, what matters is received vs used
 function overviewCard(cs) {
-  const o = cs.overview, el = $('ovCard'); el.hidden = !ST.setupDone; if (el.hidden) return;
+  const o = cs.overview, el = $('ovCard'); el.hidden = !ST.setupDone || (!CALC_OPEN && !(o.left < 0)); if (el.hidden) return; // part of "how it adds up"; always shown when the cycle is short
   const row = (k, v, sub = '') => `<div class="ln"><span class="k">${k}${sub ? `<small>${sub}</small>` : ''}</span><span class="num">${fm0(v)}</span></div>`;
   const cf = cs.cashflow, short = o.left < 0, pull = short ? Math.min(-o.left, cf) : 0;
   el.innerHTML = `<details class="ovfold"${OV_OPEN ? ' open' : ''}><summary><span class="ovt">${tl('This cycle overall', 'ภาพรวมรอบนี้')}${o.salaryIn && o.inTotal > o.salary ? `<small>${tl(`salary + other ฿${fm0(o.inTotal - o.salary)}`, `เงินเดือน + อื่นๆ ฿${fm0(o.inTotal - o.salary)}`)}</small>` : ''}</span><span class="num">${tl('in', 'รับ')} ${fm0(o.inTotal)} · ${tl('spent', 'ใช้')} ${fm0(o.spend + o.bills)}</span></summary><div class="ledger">`
@@ -611,6 +619,7 @@ function homeCats(cs) {
   if (!rows.length) return;
   const days = C.daysBetween(ST.today, cs.cycle.end) + 1, sumLeft = all.reduce((s, c) => s + (c.budget - c.spent), 0); // the same categories as the rows below
   $('catLeft').textContent = tl(`All categories ${sumLeft < 0 ? 'over by ' : 'left '}฿${fm0(Math.abs(sumLeft))} · ${days} days`, `รวมทุกหมวด ${sumLeft < 0 ? "ใช้เกินงบ " : "เหลือ "}฿${fm0(Math.abs(sumLeft))} · อีก ${days} วัน`);
+  if (sumLeft === HERO_M) $('catLeft').textContent = ''; // same as the big number above: don't say it twice
   // started part-way through this cycle: spending before the start date is only here if it was back-dated
   { const part = !!ST.startDate && ST.startDate > cs.cycle.start && ST.startDate <= cs.cycle.end, el = $('catPartial');
     el.hidden = !part; if (part) el.textContent = tl(`You started on ${dl(ST.startDate)}. Spending from ${dl(cs.cycle.start)} to before that is not counted unless you add it with its real date (it will not change your balances).`, `เริ่มใช้แอปวันที่ ${dl(ST.startDate)} รายจ่ายตั้งแต่ ${dl(cs.cycle.start)} ถึงก่อนวันนั้นยังไม่นับ จนกว่าจะจดย้อนหลังตามวันจริง (ไม่หักยอดในบัญชี)`); }
@@ -850,7 +859,7 @@ $('toWallet').onclick = () => go('wallet');
 $('toPlan').onclick = () => go('plan');
 document.querySelectorAll('[data-hs]').forEach(b => b.onclick = () => { const [scr, m] = b.dataset.hs.split(':'); if (m) { sumMode = m; if (m === 'm') sumCycle = cyc(ST.today).start; } go(scr); });
 function markHs(s) { document.querySelectorAll('[data-hs]').forEach(b => b.setAttribute('aria-pressed', b.dataset.hs === (s === 'sum' ? 'sum:' + sumMode : s))); }
-document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => go('wallet'));
+document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => go(planFrom || 'wallet'));
 const SICO = { Accounts: 'i-wallet', 'Credit cards': 'i-card', 'Monthly must-pay bills': 'i-bolt', Salary: 'i-in', Pockets: 'i-pig', Categories: 'i-tag', 'Starting balances': 'i-edit', Appearance: 'i-sun', Backup: 'i-save', 'How to use': 'i-list', People: 'i-user' };
 document.querySelectorAll('#s-set .fold > h2').forEach(h => {
   const t = h.querySelector('.h'), wrap = document.createElement('div'); wrap.className = 'stxt';
@@ -1237,7 +1246,7 @@ function renderQuick() {
   $('qCats').classList.toggle('ready', amt > 0 && !picked);
   const ok = amt > 0 && picked; $('qSave').disabled = !ok;
   $('qSave').textContent = ok ? tl(`Save ${cn(picked)} ฿${fm(amt)}`, `บันทึก ${cn(picked)} ฿${fm(amt)}`) : tl('Save', 'บันทึก');
-  if (picked && !top.some(c => c.id === picked)) top[top.length - 1] = live.find(c => c.id === picked); // keep a pick from "Others" visible
+  { const pc = picked && !top.some(c => c.id === picked) && live.find(c => c.id === picked); if (pc) top[top.length - 1] = pc; } // keep a pick from "Others" visible (a bill's own category may not be in the list)
   $('qCats').innerHTML = top.map(c => `<button type="button" class="qcat" aria-pressed="${c.id === picked}" data-c="${esc(c.id)}"><svg class="i"><use href="#${CAT_ICO[c.id] || 'i-tag'}"/></svg><span>${esc(L === 'th' ? c.th : c.en)}</span></button>`).join('') +
     (live.length > top.length ? `<button type="button" class="qcat qmore" data-c="__more"><svg class="i"><use href="#i-list"/></svg><span>${tl('More', 'เพิ่มเติม')}</span></button>` : '');
   $('qCats').querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -2383,7 +2392,9 @@ function applyText() {
 }
 let cur = 'home';
 function render(s = cur) { cur = s; applyText(); ({ home, wallet, acct: renderAcct, add: renderAdd, plan: renderPlan, sum: renderSum, set: renderSet, hist: renderHist, setup: renderSetup })[s](); }
+let planFrom = 'wallet'; // the screen the plan was opened from; its Back returns there (a trip to + and back keeps it)
 function go(s) {
+  if (s === 'plan' && cur && cur !== 'plan' && cur !== 'add' && cur !== 'setup') planFrom = cur;
   ['home', 'wallet', 'acct', 'sum', 'add', 'plan', 'set', 'hist', 'setup'].forEach(x => $('s-' + x).hidden = x !== s);
   document.querySelector('nav.bar').hidden = s === 'setup';
   document.querySelectorAll('nav.bar button').forEach(b => b.dataset.go === (s === 'sum' ? 'hist' : s === 'plan' || s === 'acct' ? 'wallet' : s) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
@@ -2433,3 +2444,8 @@ window.Store.persistStorage();
 window.__app = { get ST() { return ST; }, go, F: () => F, setF: f => { F = { ...blankForm(), full: true, ...f }; }, renderAdd, C,
   loadSample() { ST = migrate(sampleState()); ST.today = '2026-11-23'; F = blankForm(); persist(); go('home'); } };
 })();
+
+// while the phone keyboard is up, the bottom bar hides so the fields stay in view (it comes back when the keyboard closes)
+{ const typing = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(el.type)));
+  document.addEventListener('focusin', e => { if (typing(e.target)) document.body.classList.add('kb'); });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!typing(document.activeElement)) document.body.classList.remove('kb'); }, 50)); }
