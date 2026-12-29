@@ -230,8 +230,9 @@ const labelN = e => e.type === 'transfer' && e.note ? `${label(e)} · ${noteOf(e
 function shown(e) {
   if (e.type === 'expense') return { s: -C.myShare(e), cls: '' };
   if (e.type === 'income') return { s: e.amount, cls: 'pos' };
-  if (e.type === 'credit') return { s: e.amount, cls: 'move' }; // lowers the card debt, not cash in
-  if (C.isPerson(e.from) && !C.isCard(e.to)) return { s: e.amount, cls: 'pos' }; // paid back onto a card: the debt drops, no cash in
+  // colours: + green = better off from outside (pay, paybacks, card cash back) · ⇄ grey = your own money moved · − ink = spent
+  if (e.type === 'credit') return { s: e.amount, cls: 'pos' }; // card debt dropped with none of your money
+  if (C.isPerson(e.from)) return { s: e.amount, cls: 'pos' }; // paid back, to a bank or onto a card
   return { s: e.amount, cls: 'move' };
 }
 const money = (e) => { const v = shown(e); if (e.type === 'expense' && e.shares && e.shares.length) return `<span class="num amtcol">−${fm(e.amount)}<small class="myshare">${C.myShare(e) ? `${tl('mine', 'ส่วนฉัน')} ${fm(C.myShare(e))}` : tl('all for them', 'ออกให้ทั้งหมด')}</small></span>`; return v.cls === 'move' ? `<span class="num mv">⇄ ${fm(v.s)}</span>` : `<span class="num ${v.cls}">${v.s > 0 ? '+' : '−'}${fm(Math.abs(v.s))}</span>`; };
