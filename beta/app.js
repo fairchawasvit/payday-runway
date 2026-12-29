@@ -224,7 +224,8 @@ function label(e) {
   if (C.isPerson(e.to)) return tl(`Paid ${person(e.to.slice(7))}`, `โอนให้${person(e.to.slice(7))}`);
   return `${acct(e.from)} → ${acct(e.to)}`;
 }
-const labelN = e => e.type === 'transfer' && e.note ? `${label(e)} · ${e.note}` : label(e); // a transfer's note shows on its row
+const noteOf = e => e.note === 'cycle close' ? tl('cycle close', 'ปิดรอบ') : e.note; // the app's own cycle-close note follows the language
+const labelN = e => e.type === 'transfer' && e.note ? `${label(e)} · ${noteOf(e)}` : label(e); // a transfer's note shows on its row
 // signed effect on "your money" for list display
 function shown(e) {
   if (e.type === 'expense') return { s: -C.myShare(e), cls: '' };
@@ -931,7 +932,7 @@ function detailHTML(e) {
   const info = [];
   if (e.type === 'expense' && e.shares) info.push([tl('My share', 'ส่วนของฉัน'), `฿${fm(C.myShare(e))} ${tl('of', 'จาก')} ฿${fm(e.amount)}`]);
   if (e.type === 'expense') { const c = cyc(e.date); info.push([tl('Budget cycle', 'รอบงบ'), `${dl(c.start)} – ${dl(c.end)}`]); if (C.isPot(e.from)) info.push([tl('Budget', 'งบ'), tl('Not counted, paid from a pocket', 'ไม่นับ จ่ายจากกอง')]); }
-  if (e.note && (e.type === 'transfer' || e.type === 'buy' || e.type === 'credit' || e.place)) info.push([tl('Note', 'โน้ต'), esc(e.note)]);
+  if (e.note && (e.type === 'transfer' || e.type === 'buy' || e.type === 'credit' || e.place)) info.push([tl('Note', 'โน้ต'), esc(noteOf(e))]);
   return `<ol class="tl">${ev.map(x => `<li class="${x.ok ? 'ok' : x.wait ? 'wait' : ''}"><span>${x.k}</span><b>${x.v}</b></li>`).join('')}</ol>
     ${info.length ? '' : '<!--'}<div class="tinfo">${info.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>${info.length ? '' : '-->'}
     <div class="racts"><button class="act" data-edit="${e.id}">${tl('Edit', 'แก้ไข')}</button><button class="act danger" data-del="${e.id}">${tl('Delete', 'ลบ')}</button></div>`;
@@ -989,7 +990,7 @@ const blankForm = () => ({ type: 'expense', amount: '', from: ST.spendTo, pot: '
 let F = blankForm();
 function startEdit(id, back) {
   const e = ST.entries.find(x => x.id === id); if (!e) return;
-  F = { ...blankForm(), type: e.type, amount: (e.amount / 100).toFixed(2), date: e.date, note: e.note || '', editingId: id, back };
+  F = { ...blankForm(), type: e.type, amount: (e.amount / 100).toFixed(2), date: e.date, note: noteOf(e) || '', editingId: id, back };
   if (e.type === 'expense') { Object.assign(F, { from: C.isPot(e.from) ? 'POT' : e.from, pot: C.isPot(e.from) ? e.from.slice(4) : '', cat: e.cat, place: e.place || '' });
     F.split = (e.shares || []).map(s => s.p); F.custom = Object.fromEntries((e.shares || []).map(s => [s.p, (s.amount / 100).toFixed(2)])); F.bill = e.bill || ''; F.potPay = e.potPay || ''; F.settle = !!e.settle; F.treat = !!e.treat; }
     F.pre = !!e.pre; F.off = !!e.off;
@@ -1547,7 +1548,7 @@ function renderHist() {
     if (HF === 'transfer' && e.type !== 'transfer') return false;
     if (HF === 'waiting' && !(e.shares && C.shareStatus(ST, e.id).some(s => s.left > 0))) return false;
     if (HF.startsWith('p:') && !(sh.includes(HF.slice(2)) || e.from === 'person:' + HF.slice(2) || e.to === 'person:' + HF.slice(2))) return false;
-    if (q && ![label(e), e.note, cn(e.cat), ...sh, acct(e.from || ''), acct(e.to || ''), e.name || ''].join(' ').toLowerCase().includes(q)) return false;
+    if (q && ![label(e), e.note, noteOf(e), cn(e.cat), ...sh, acct(e.from || ''), acct(e.to || ''), e.name || ''].join(' ').toLowerCase().includes(q)) return false;
     return true;
   });
   const rows = matched.filter(e => !selC || cyc(e.date).start === selC), elsewhere = matched.length - rows.length;
