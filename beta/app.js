@@ -850,7 +850,7 @@ $('toWallet').onclick = () => go('wallet');
 $('toPlan').onclick = () => go('plan');
 document.querySelectorAll('[data-hs]').forEach(b => b.onclick = () => { const [scr, m] = b.dataset.hs.split(':'); if (m) { sumMode = m; if (m === 'm') sumCycle = cyc(ST.today).start; } go(scr); });
 function markHs(s) { document.querySelectorAll('[data-hs]').forEach(b => b.setAttribute('aria-pressed', b.dataset.hs === (s === 'sum' ? 'sum:' + sumMode : s))); }
-document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => go('wallet'));
+document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => go(planFrom || 'wallet'));
 const SICO = { Accounts: 'i-wallet', 'Credit cards': 'i-card', 'Monthly must-pay bills': 'i-bolt', Salary: 'i-in', Pockets: 'i-pig', Categories: 'i-tag', 'Starting balances': 'i-edit', Appearance: 'i-sun', Backup: 'i-save', 'How to use': 'i-list', People: 'i-user' };
 document.querySelectorAll('#s-set .fold > h2').forEach(h => {
   const t = h.querySelector('.h'), wrap = document.createElement('div'); wrap.className = 'stxt';
@@ -2383,7 +2383,9 @@ function applyText() {
 }
 let cur = 'home';
 function render(s = cur) { cur = s; applyText(); ({ home, wallet, acct: renderAcct, add: renderAdd, plan: renderPlan, sum: renderSum, set: renderSet, hist: renderHist, setup: renderSetup })[s](); }
+let planFrom = 'wallet'; // the screen the plan was opened from; its Back returns there (a trip to + and back keeps it)
 function go(s) {
+  if (s === 'plan' && cur && cur !== 'plan' && cur !== 'add' && cur !== 'setup') planFrom = cur;
   ['home', 'wallet', 'acct', 'sum', 'add', 'plan', 'set', 'hist', 'setup'].forEach(x => $('s-' + x).hidden = x !== s);
   document.querySelector('nav.bar').hidden = s === 'setup';
   document.querySelectorAll('nav.bar button').forEach(b => b.dataset.go === (s === 'sum' ? 'hist' : s === 'plan' || s === 'acct' ? 'wallet' : s) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
