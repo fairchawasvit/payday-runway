@@ -1880,7 +1880,8 @@ function renderSet() {
         renamePerson(p, n); toast(tl(`Renamed to ${n}`, `เปลี่ยนชื่อเป็น ${n} แล้ว`)); renderSet(); };
       $('prf' + i).onclick = () => { ST.refunds = { ...(ST.refunds || {}) }; if (isRefund(p)) { delete ST.refunds[p]; toast(tl(`${p} is a person again`, `${p} กลับเป็นคนแล้ว`)); } else { ST.refunds[p] = refundTarget(p); toast(tl(`${p} moved to Refunds pending`, `ย้าย ${p} ไปที่เงินรอคืนแล้ว`)); } persist(); renderSet(); };
       const d = $('pd' + i); if (d) d.onclick = () => { if (!d.dataset.armed) { d.dataset.armed = 1; d.textContent = tl('Tap again', 'แตะอีกครั้ง'); return; }
-        ST.people = ST.people.filter(x => x !== p); ST.hiddenPeople = [...new Set([...(ST.hiddenPeople || []), p])]; persist(); toast(tl(`Removed ${p}. Past entries keep the name.`, `ลบ ${p} แล้ว รายการเก่ายังมีชื่อนี้อยู่`)); renderSet(); }; }); }
+        const was = { people: [...ST.people], hidden: [...(ST.hiddenPeople || [])] }; undoStack = () => { ST.people = was.people; ST.hiddenPeople = was.hidden; };
+        ST.people = ST.people.filter(x => x !== p); ST.hiddenPeople = [...new Set([...(ST.hiddenPeople || []), p])]; persist(); toast(tl(`Removed ${p}. Past entries keep the name.`, `ลบ ${p} แล้ว รายการเก่ายังมีชื่อนี้อยู่`), true); renderSet(); }; }); }
   // the running version = the cache this copy was loaded from (old caches are deleted when a new version takes over)
   // the version actually running = the worker in control of this page
   { const c = navigator.serviceWorker && navigator.serviceWorker.controller, el = $('verInfo');
@@ -1953,7 +1954,7 @@ function renderSet() {
   $('eraseBtn').onclick = ev => { const b = ev.currentTarget;
     if (!ST.sample && ST.entries.length && !ST.lastBackup) { toast(tl('Back up first: tap Back up, then erase', 'สำรองข้อมูลก่อน กด สำรองข้อมูล แล้วค่อยลบ')); $('exportBtn').focus(); return; } // never lose everything in three taps
     if (b.dataset.armed !== '2') { b.dataset.armed = String((+b.dataset.armed || 0) + 1); b.textContent = b.dataset.armed === '1' ? tl('This deletes every entry on this phone. Tap again', 'จะลบทุกรายการในเครื่องนี้ แตะอีกครั้ง') : tl('Last chance: tap to erase', 'แตะครั้งสุดท้ายเพื่อลบ'); return; }
-    window.Store.erase().then(() => { SU = null; dropDraft(); ST = emptyState(); ST.today = localToday(); F = blankForm(); go('setup'); }); };
+    window.Store.erase().then(() => { SU = null; undoStack = null; $('toast').hidden = true; dropDraft(); ST = emptyState(); ST.today = localToday(); F = blankForm(); go('setup'); }); };
 }
 
 // first date with day-of-month `day` (clamped to month length) strictly after `d`, then the ones after it
@@ -2053,14 +2054,14 @@ function renderMoneySettings(bal) {
   const loanOpen = b => (b.id in LOANUI ? LOANUI[b.id] : !!b.loan);
   const loanVal = v => (v ? String(v / 100) : '');
   $('billEd').innerHTML = ST.bills.map((b, i) => `<div class="ed" style="flex-wrap:wrap;row-gap:6px"><input class="name" id="bn${i}" value="${esc(billName(b))}" aria-label="${tl('Bill name', 'ชื่อรายการ')}">
-    <input class="field" id="ba${i}" type="number" min="0" step="0.01" value="${b.amount / 100}" aria-label="${tl('Amount', 'ยอด')}"><button class="act" id="bx${i}">${tl('Remove', 'ลบ')}</button>
+    <input class="field" id="ba${i}" type="number" min="0" step="0.01" value="${b.amount / 100}" aria-label="${tl('Amount', 'ยอด')}">
     <span class="lnsub" style="flex-basis:100%">${tl('Paid from', 'จ่ายจาก')} <select class="sel" id="bf${i}">${opts(billSources(b.from), b.from)}</select></span>
     <details class="bmore" style="flex-basis:100%" ${b.until || b.paidUntil || b.to || b.day || BOPEN[b.id] ? 'open' : ''} data-bm="${esc(b.id)}"><summary>${tl('More options', 'ตัวเลือกเพิ่ม')} <small>${[b.day ? tl(`day ${b.day}`, `ตัดวันที่ ${b.day}`) : '', b.until ? tl(`until ${ymL(b.until)}`, `ถึง ${ymL(b.until)}`) : '', b.paidUntil ? tl(`paid ahead to ${ymL(b.paidUntil)}`, `ล่วงหน้าถึง ${ymL(b.paidUntil)}`) : '', b.to ? tl(`to ${acct(b.to)}`, `ไป ${acct(b.to)}`) : '', b.loan ? tl('loan', 'ผ่อน') : ''].filter(Boolean).join(' · ')}</small></summary>
     <span class="lnsub" style="flex-basis:100%">${tl('Bank takes it on day', 'ตัดทุกวันที่')} <input class="field mini" id="bd${i}" type="number" inputmode="numeric" min="1" max="31" value="${b.day || ''}" placeholder="-" style="width:64px"> <small>${tl('optional · reminds you that day', 'ไม่บังคับ · เตือนตามวันนั้น')}</small></span>
     <span class="lnsub" style="flex-basis:100%">${tl('Last month', 'จ่ายถึงเดือน')} <input class="field" id="bz${i}" type="month" value="${esc(b.until || '')}" style="min-width:150px" aria-label="${tl('Last month', 'จ่ายถึงเดือน')}">${b.until ? ` <button type="button" class="btn link" style="padding:4px 0;font-size:13px" id="bzx${i}">${tl('Clear', 'ล้าง')}</button>` : ''}</span>
     <span class="lnsub" style="flex-basis:100%">${tl('Paid ahead until', 'จ่ายล่วงหน้าแล้วถึง')} <input class="field" id="bu${i}" type="month" value="${esc(b.paidUntil || '')}" style="min-width:150px" aria-label="${tl('Paid ahead until', 'จ่ายล่วงหน้าแล้วถึง')}">${b.paidUntil ? ` <button type="button" class="btn link" style="padding:4px 0;font-size:13px" id="bux${i}">${tl('Clear', 'ล้าง')}</button>` : ''}</span>
     ${invAccts().length && !C.isPot(b.from) ? `<span class="lnsub" style="flex-basis:100%">${tl('Goes to', 'เงินไปที่')} <select class="sel" id="bv${i}"><option value="">${tl('Spent (an expense)', 'จ่ายออก (เป็นรายจ่าย)')}</option>${invAccts().map(k => `<option value="${esc(k)}" ${b.to === k ? 'selected' : ''}>${esc(acct(k))} ${tl('(a move, not spending)', '(นับเป็นการโอน ไม่ใช่รายจ่าย)')}</option>`).join('')}</select></span>` : ''}
-    ${loanHTML(i, loanOpen(b), `id="bl${i}"`, `<input class="field" id="bt${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${loanVal(b.loan && b.loan.total)}">`, `<input class="field" id="bp${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${loanVal(b.loan && b.loan.paidBefore)}">`)}</details></div>`).join('') +
+    ${loanHTML(i, loanOpen(b), `id="bl${i}"`, `<input class="field" id="bt${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${loanVal(b.loan && b.loan.total)}">`, `<input class="field" id="bp${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${loanVal(b.loan && b.loan.paidBefore)}">`)}<button type="button" class="bdel" id="bx${i}">${tl('Remove this bill', 'ลบรายการนี้')}</button></details></div>`).join('') +
     (invAccts().length ? '' : `<p class="hint" style="padding:8px 16px">${tl('A bill that is money going to an investment (e.g. a monthly fund buy): tick "Investment account" in Settings > Accounts first, then pick it under More options > Goes to.', 'บิลที่เป็นเงินไปลงทุน (เช่น ซื้อกองทุนทุกเดือน): ติ๊ก "บัญชีลงทุน" ที่ ตั้งค่า > บัญชี ก่อน แล้วเลือกที่ ตัวเลือกเพิ่ม > เงินไปที่')}</p>`) +
     `<div class="addrow"><input id="newBill" placeholder="${tl('New bill, e.g. Rent', 'รายการใหม่ เช่น ค่าหอ')}" aria-label="${tl('New bill', 'รายการใหม่')}"><button id="addBill">${tl('Add', 'เพิ่ม')}</button></div>`;
   $('billEd').querySelectorAll('[data-bm]').forEach(d => d.ontoggle = () => { BOPEN[d.dataset.bm] = d.open; });
@@ -2088,8 +2089,9 @@ function renderMoneySettings(bal) {
         persist(); toast(tl('Saved', 'บันทึกแล้ว')); line();
       };
     }
-    $('bx' + i).onclick = ev => { const el = ev.currentTarget; if (!el.dataset.armed) { el.dataset.armed = 1; el.textContent = tl('Tap again', 'แตะอีกครั้ง'); return; }
-      ST.bills.splice(i, 1); saved(tl('Bill removed. Past entries stay.', 'ลบแล้ว รายการที่จดไว้ยังอยู่')); };
+    $('bx' + i).onclick = ev => { const el = ev.currentTarget; if (!el.dataset.armed) { el.dataset.armed = 1; el.classList.add('armed'); el.textContent = tl(`Tap again to remove ${billName(b)}`, `แตะอีกครั้งเพื่อลบ ${billName(b)}`); return; }
+      const gone = ST.bills.splice(i, 1)[0]; undoStack = () => { ST.bills.splice(Math.min(i, ST.bills.length), 0, gone); }; // a mis-tap can be taken back for 8 seconds
+      persist(); renderSet(); toast(tl(`Removed ${billName(gone)} · past entries stay`, `ลบแล้ว · ${billName(gone)} (รายการที่จดไว้ยังอยู่)`), true); };
   });
   $('addBill').onclick = () => { const v = $('newBill').value.trim(); if (!v) { $('newBill').focus(); return; }
     ST.bills.push({ id: 'b' + Date.now(), n: v, amount: 0, from: ST.spendTo, cat: catFor(v) }); persist(); renderSet();
@@ -2265,11 +2267,13 @@ function renderSetup() {
   document.querySelectorAll('#s-setup [data-del]').forEach(b => b.onclick = () => { readSetup(); const [list, i] = b.dataset.del.split('.');
     if (list === 'cats' && SU.cats.length <= 1) { toast(tl('Keep at least one category', 'ต้องเหลืออย่างน้อยหนึ่งหมวด')); return; }
     if (list === 'accts' && SU.accts.length <= 1) { toast(tl('Keep at least one account', 'ต้องมีอย่างน้อยหนึ่งบัญชี')); return; }
+    const snap = JSON.parse(JSON.stringify(SU)); // setup × deletes at once: keep a copy so it can be taken back
     const gone = SU[list].splice(+i, 1)[0];
     const fix = k => (k === gone.k ? SU.accts[0].k : k);
     if (list === 'accts') { SU.salaryTo = fix(SU.salaryTo); SU.spendTo = fix(SU.spendTo); SU.cards.forEach(c => { c.from = fix(c.from); }); }
     if (list === 'accts' || list === 'cards') SU.bills.forEach(x => { if (x.from === gone.k) x.from = SU.accts[0].k; });
-    renderSetup(); });
+    undoStack = () => { Object.keys(SU).forEach(k => delete SU[k]); Object.assign(SU, snap); };
+    renderSetup(); toast(tl('Removed', 'ลบแล้ว'), true); });
   $('addSetupAcct').onclick = () => { readSetup(); SU.accts.push({ k: 'acct:a' + Date.now(), n: '', bal: '' }); renderSetup(); document.querySelector(`[data-su="accts.${SU.accts.length - 1}.n"]`).focus(); };
   $('addSetupPot').onclick = () => { readSetup(); SU.pots.push({ id: 'p' + Date.now(), name: '', bal: '', monthly: '', goal: '', by: '', repeat: false }); renderSetup(); document.querySelector(`[data-su="pots.${SU.pots.length - 1}.name"]`).focus(); };
   $('addSetupCard').onclick = () => { readSetup(); SU.cards.push({ k: SU.cards.some(c => c.k === 'CARD') ? 'card:c' + Date.now() : 'CARD', n: '', close: '17', due: '2', from: SU.spendTo, billed: '', unbilled: '' }); renderSetup(); };
@@ -2378,7 +2382,7 @@ $('startBtn') && ($('startBtn').onclick = () => {
   ST.payday = pday === 28 ? [] : [{ since: '0000-01-01', day: pday }];
   bills.forEach((b, i) => { if (b.paid) ST.entries.push({ id: ST.nextId++, type: 'expense', date: ST.today, amount: b.amountS, from: b.from, cat: ST.bills[i].cat, bill: ST.bills[i].id, off: true }); }); // paid before the app started: no money moves
   Object.assign(ST, { opening: o, openingStatements: os, setupDone: true, startDate: ST.today, sample: false });
-  SU = null; dropDraft(); persist(); toast(tl('All set. Record your first entry with +', 'พร้อมแล้ว กด + เพื่อจดรายการแรก')); go('home'); let seen = false; try { seen = !!localStorage.getItem('toured'); } catch (e) {} if (!seen) showTour(0);
+  SU = null; undoStack = null; dropDraft(); persist(); toast(tl('All set. Record your first entry with +', 'พร้อมแล้ว กด + เพื่อจดรายการแรก')); go('home'); let seen = false; try { seen = !!localStorage.getItem('toured'); } catch (e) {} if (!seen) showTour(0);
 });
 $('importFile2').onchange = importBackup;
 $('sampleBtn') && ($('sampleBtn').onclick = () => window.__app.loadSample());
