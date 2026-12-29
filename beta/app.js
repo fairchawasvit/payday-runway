@@ -1764,7 +1764,7 @@ function renderCyclePlan() {
   const live = () => { const sal = C.toSatang($('cpSal').value) || 0, pp = read('[data-pp]'), cc = read('[data-pc]');
     const left = sal - pp - P.bills - cc;
     $('cpAssign').className = 'assign' + (left === 0 ? ' ok' : left < 0 ? ' warn' : ''); $('cpAssign').innerHTML = planCardHTML(sal, pp + P.bills + cc, { cats: cc, bills: P.bills, pots: pp });
-    if ($('cpFix')) $('cpFix').onclick = () => { const big = [...$('cyclePlan').querySelectorAll('[data-pc]')].sort((a, b) => (+b.value || 0) - (+a.value || 0))[0]; if (big) { big.scrollIntoView({ block: 'center' }); big.focus(); } };
+    if ($('cpFix')) $('cpFix').onclick = () => { const big = [...$('cyclePlan').querySelectorAll('[data-pc]')].sort((a, b) => (C.toSatang(b.value) || 0) - (C.toSatang(a.value) || 0))[0]; if (big) { big.scrollIntoView({ block: 'center' }); big.focus(); } };
     $('cpPotSum').textContent = '฿' + fm0(pp); $('cpCatSum').textContent = '฿' + fm0(cc);
     const pm = {}; $('cyclePlan').querySelectorAll('[data-pp]').forEach(i => { const x = String(i.value).trim() === '' ? 0 : C.toSatang(i.value); pm[i.dataset.pp] = x > 0 ? x : 0; });
     if ($('planOv').innerHTML) { const gs = C.salaryProgress(ST, { pay: start, IN: ST.salaryTo, OUT: ST.spendTo, pots: [] }).salary.reduce((a, e) => a + e.amount, 0); paintOv(start, gs || sal, !!gs, cc, pm); } }; // once the salary is recorded, the card uses what really arrived
@@ -2391,8 +2391,23 @@ function applyText() {
   document.querySelectorAll('[data-al-en]').forEach(el => el.setAttribute('aria-label', L === 'th' ? el.dataset.alTh : el.dataset.alEn));
   $('langLbl').textContent = L === 'en' ? 'ไทย' : 'EN';
 }
+// money fields in Settings, the plan and setup show 1,000.00 when not being typed in; tapping one gives the plain number back
+var MONEY_IN = '#s-set input.field[type="number"][step="0.01"], #s-plan input.field[type="number"][step="0.01"], #s-setup input.field[type="number"][step="0.01"], #s-set input[data-money], #s-plan input[data-money], #s-setup input[data-money]';
+function moneyFmt(v) { const t = String(v).trim(); if (t === '') return ''; const n = C.toSatang(t); return Number.isFinite(n) && n >= 0 ? fm(n) : t; } // empty stays empty; odd text is left as typed
+function moneyFields() { if (typeof MONEY_IN === "undefined") return; // the first draw runs before these lines load
+  document.querySelectorAll(MONEY_IN).forEach(i => { if (!i.dataset.money) { i.type = 'text'; i.inputMode = 'decimal'; i.dataset.money = '1'; i.autocomplete = 'off'; }
+    if (document.activeElement !== i) i.value = moneyFmt(i.value); });
+}
+document.addEventListener('focusin', e => { const i = e.target; if (!(i instanceof HTMLInputElement) || !i.dataset.money) return;
+  i.value = i.value.replace(/,/g, ''); setTimeout(() => { try { i.setSelectionRange(i.value.length, i.value.length); } catch (x) {} }, 0); });
+document.addEventListener('focusout', e => { const i = e.target; if (i instanceof HTMLInputElement && i.dataset.money) setTimeout(() => { if (document.activeElement !== i && i.isConnected) i.value = moneyFmt(i.value); }, 0); });
+// a keypad whose decimal key is a comma would turn 533,93 into 53,393: a comma that is not thousands grouping becomes the decimal point
+document.addEventListener('input', e => { const i = e.target; if (!(i instanceof HTMLInputElement) || !i.dataset.money || !i.value.includes(',')) return;
+  if (!/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(i.value)) i.value = i.value.replace(/,/g, '.').replace(/\.(?=.*\.)/g, ''); }, true);
+{ let q = false; const mo = new MutationObserver(() => { if (q) return; q = true; queueMicrotask(() => { q = false; moneyFields(); }); }); // parts redrawn on their own (the plan after a change, settings panels) get formatted too
+  ['s-set', 's-plan', 's-setup'].forEach(id => { const el = document.getElementById(id); if (el) mo.observe(el, { childList: true, subtree: true }); }); }
 let cur = 'home';
-function render(s = cur) { cur = s; applyText(); ({ home, wallet, acct: renderAcct, add: renderAdd, plan: renderPlan, sum: renderSum, set: renderSet, hist: renderHist, setup: renderSetup })[s](); }
+function render(s = cur) { cur = s; applyText(); ({ home, wallet, acct: renderAcct, add: renderAdd, plan: renderPlan, sum: renderSum, set: renderSet, hist: renderHist, setup: renderSetup })[s](); moneyFields(); }
 let planFrom = 'wallet'; // the screen the plan was opened from; its Back returns there (a trip to + and back keeps it)
 function go(s) {
   if (s === 'plan' && cur && cur !== 'plan' && cur !== 'add' && cur !== 'setup') planFrom = cur;
