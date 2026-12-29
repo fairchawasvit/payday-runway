@@ -668,7 +668,7 @@ function wallet() {
       openAmt > 0 || !billed.length ? tl(`Not billed ฿${fm(openAmt)} · closes ${dl(nx.close)}`, `ยังไม่ออกบิล ฿${fm(openAmt)} · ปิด ${dl(nx.close)}`) : ''].filter(Boolean).join('<br>');
     const ow = cardOwed(k);
     return wr('a:' + k, 'i-card', acct(k), sub, ow > 0 ? `<small class="wtot">${tl('total', 'รวม')}</small>${fm(ow)}` : fm(ow), ow > 0 ? 'neg' : ''); }).join('');
-  document.querySelectorAll('#s-wallet [data-hf]').forEach(x => x.onclick = () => { if (x.dataset.hf.startsWith('a:') && !C.isCard(x.dataset.hf.slice(2))) return openAcct(x.dataset.hf.slice(2)); HF = x.dataset.hf; HC = 'cur'; go('hist'); });
+  document.querySelectorAll('#s-wallet [data-hf]').forEach(x => x.onclick = () => { if (x.dataset.hf.startsWith('a:') && !C.isCard(x.dataset.hf.slice(2))) return openAcct(x.dataset.hf.slice(2)); HF = x.dataset.hf; HC = 'cur'; HB = 'last'; go('hist'); });
   // loans on bills
   const loans = (ST.bills || []).map(bl => ({ bl, x: C.loanStatus(ST, bl, ST.today) })).filter(o => o.x);
   $('wLoanSec').hidden = !loans.length;
@@ -1504,7 +1504,7 @@ $('save').onclick = () => {
 };
 
 // ---------- HISTORY ----------
-let HF = 'all', HV = 'compact', HC = 'cur'; // HC: which pay cycle the list shows: 'cur' (this one), 'all', or an older cycle's start date
+let HF = 'all', HV = 'compact', HC = 'cur', HB = 'last'; // HC: which pay cycle the list shows: 'cur' (this one), 'all', or an older cycle's start date
  try { HV = localStorage.getItem('hv') || 'compact'; } catch (e) {}
 const openMonths = new Set(); // cycle starts shown open in the By cycle view
 function renderHist() {
@@ -1553,6 +1553,7 @@ function renderHist() {
     if (q && ![label(e), e.note, noteOf(e), cn(e.cat), ...sh, acct(e.from || ''), acct(e.to || ''), e.name || ''].join(' ').toLowerCase().includes(q)) return false;
     return true;
   });
+  if (HF.startsWith('a:') && C.isCard(HF.slice(2))) return renderCardHist(HF.slice(2), matched, q);
   const rows = matched.filter(e => !selC || cyc(e.date).start === selC), elsewhere = matched.length - rows.length;
   if (selC) openMonths.add(selC);
   // grouped by pay cycle (payday to the day before the next), so a cycle's entries never mix with the one before
@@ -1587,6 +1588,57 @@ function renderHist() {
   }
   if (more) { $('hlist').insertAdjacentHTML('beforeend', more); $('hsAll').onclick = () => { HC = 'all'; renderHist(); }; }
   bindRows($('hlist')); bindOrder($('hlist'));
+}
+// a card's history, grouped by its bills (statement close dates) instead of pay cycles, with the bank's numbers on top
+function renderCardHist(card, matched, q) {
+  const sts = C.statements(ST, ST.today, card), byClose = {}; sts.forEach(s => byClose[s.close] = s);
+  const openS = sts.find(s => !s.closed), closedS = sts.filter(s => s.closed).sort((a, b) => b.close.localeCompare(a.close));
+  const openClose = openS ? openS.close : C.cardStatementOf(ST, card, ST.today).close;
+  const payBills = {}; sts.forEach(s => (s.payIds || []).forEach(id => (payBills[id] = payBills[id] || []).push(s.close)));
+  const keyOf = e => { if (e.pre || e.off) return 'pre';
+    if (e.type === 'transfer' && e.to === card) return payBills[e.id] ? payBills[e.id][0] : openClose;
+    return C.cardStatementOf(ST, card, e.date).close; };
+  const last = closedS[0] ? closedS[0].close : null, olds = closedS.slice(1).map(s => s.close);
+  if (HB === 'last' && !last) HB = 'open';
+  if (!['open', 'last', 'all'].includes(HB) && !olds.includes(HB)) HB = last ? 'last' : 'open';
+  const sel = HB === 'all' ? null : HB === 'open' ? openClose : HB === 'last' ? last : HB;
+  const bl = k => tl('Bill ', 'บิล ') + dl(k);
+  $('hcyc').innerHTML = `<button class="chip" data-hb="open" aria-pressed="${HB === 'open'}">${tl('Not billed', 'ยังไม่ออกบิล')}</button>` +
+    (last ? `<button class="chip" data-hb="last" aria-pressed="${HB === 'last'}">${tl('Latest bill', 'บิลล่าสุด')}</button>` : '') +
+    (olds.length ? `<label class="chip hcsel" aria-pressed="${olds.includes(HB)}"><span>${olds.includes(HB) ? bl(HB) : tl('Earlier bills', 'บิลก่อน')} ▾</span><select id="hbOld" aria-label="${esc(tl('Earlier bills', 'บิลก่อน'))}"><option value="">${tl('Earlier bills', 'บิลก่อน')}</option>${olds.map(k => `<option value="${k}"${k === HB ? ' selected' : ''}>${bl(k)} ${k.slice(0, 4)}</option>`).join('')}</select></label>` : '') +
+    `<button class="chip" data-hb="all" aria-pressed="${HB === 'all'}">${tl('All', 'ทั้งหมด')}</button>`;
+  $('hcyc').querySelectorAll('[data-hb]').forEach(b => b.onclick = () => { HB = b.dataset.hb; renderHist(); });
+  if ($('hbOld')) $('hbOld').onchange = e => { if (e.target.value) { HB = e.target.value; renderHist(); } };
+  const rows = matched.filter(e => !sel || keyOf(e) === sel), elsewhere = matched.length - rows.length;
+  // summary: the bill's own numbers from the statement, never the rows on screen (search only narrows the list)
+  const s = sel && byClose[sel];
+  const inBill = (t, k) => ST.entries.filter(e => e.type === t && (t === 'expense' ? e.from : e.to) === card && !e.pre && !e.off && e.date <= ST.today && C.cardStatementOf(ST, card, e.date).close === k).reduce((x, e) => x + e.amount, 0);
+  if (sel) { const isOpen = sel === openClose, buy = inBill('expense', sel), cr = inBill('credit', sel), op = Object.entries(ST.openingStatements || {}).filter(([k]) => (k.includes('@') ? k === card + '@' + sel : card === 'CARD' && k === sel)).reduce((x, [, v]) => x + v, 0), tot = s ? s.total : 0, paid = s ? s.paid : 0, rem = s ? s.remaining : 0;
+    const L = [op ? `<div><span>${tl('From before the app', 'ยอดยกมา (ก่อนใช้แอป)')}</span><b class="num">฿${fm(op)}</b></div>` : '', `<div><span>${tl('Purchases', 'ยอดซื้อ')}</span><b class="num">฿${fm(buy)}</b></div>`, cr ? `<div><span>${tl('Refunds / cash back', 'เงินคืน')}</span><b class="num pos">−฿${fm(cr)}</b></div>` : '',
+      `<div style="border-top:1px solid var(--line);font-weight:700"><span>${isOpen ? tl('So far', 'ยอดสะสม') : tl('Bill', 'ยอดบิล')}</span><b class="num">฿${fm(tot)}</b></div>`,
+      isOpen ? '' : `<div><span>${tl('Paid', 'จ่ายแล้ว')}</span><b class="num">฿${fm(paid)}</b></div>`,
+      isOpen ? '' : `<div><span>${s && s.status === 'overdue' ? tl('Overdue', 'เลยกำหนด') : tl('Left to pay', 'ค้าง')}</span><b class="num ${rem ? 'neg' : 'pos'}">฿${fm(rem)}</b></div>`,
+      q ? `<div><small class="mu">${tl('Bill numbers ignore the search', 'ตัวเลขบิลไม่รวมการค้นหา')}</small></div>` : ''].join('');
+    $('hsum').hidden = false;
+    $('hsum').innerHTML = `<div class="h">${isOpen ? tl('Not billed · closes ', 'ยังไม่ออกบิล · ปิด ') + dl(sel) : tl('Bill ', 'สรุปบิล ') + dl(sel) + ' · ' + tl('due ', 'ครบ ') + dl(C.cardStatementOf(ST, card, sel).due)}</div>${L}`;
+  } else $('hsum').hidden = true;
+  const more = elsewhere && q ? `<button class="btn ghost" id="hsAll">${tl(`${elsewhere} more in other bills · see all`, `พบในบิลอื่น ${elsewhere} รายการ · ดูทั้งหมด`)}</button>` : '';
+  if (!rows.length) { $('hlist').innerHTML = `<p class="empty">${tl('Nothing in this bill yet.', 'บิลนี้ยังไม่มีรายการ')}</p>${more}`; if (more) $('hsAll').onclick = () => { HB = 'all'; renderHist(); }; return; }
+  const by = {}; rows.forEach(e => { const k = keyOf(e); (by[k] = by[k] || []).push(e); });
+  const keys = Object.keys(by).filter(k => k !== 'pre').sort().reverse(); if (by.pre) keys.push('pre');
+  const stat = (k, b) => { if (k === openClose) return `<small>${tl('so far', 'ยอดสะสม')}</small>`; if (!b) return '';
+    if (b.status === 'paid') return `<small class="pos">${b.byCredit && !b.payIds.length ? tl('covered by refunds', 'หักเงินคืนครบ') : tl('paid', 'จ่ายครบ')}</small>`;
+    if (b.status === 'overdue') return `<small class="neg" style="font-weight:700">${tl('overdue', 'เลยกำหนด')} ฿${fm(b.remaining)}</small>`;
+    return `<small class="neg">${b.paid ? tl(`paid ฿${fm(b.paid)} · left `, `จ่ายแล้ว ฿${fm(b.paid)} · ค้าง `) : tl('left ', 'ค้าง ')}฿${fm(b.remaining)}</small>`; };
+  const tagOf = e => { if (!(e.type === 'transfer' && e.to === card) || e.pre || e.off || C.isPerson(e.from)) return '';
+    const t = payBills[e.id] ? tl('pays ', 'จ่ายบิล ') + payBills[e.id].map(dl).join(' + ') : tl('paid ahead', 'จ่ายล่วงหน้า');
+    return `<div class="btag">${t}</div>`; };
+  $('hlist').innerHTML = keys.map(k => { const list = by[k], b = byClose[k];
+    const title = k === 'pre' ? tl('Before the app', 'ก่อนใช้แอป') : k === openClose ? `${tl('Not billed · closes ', 'ยังไม่ออกบิล · ปิด ')}${dl(k)}` : bl(k);
+    const sub = k === 'pre' || k === openClose ? `${list.length} ${tl('entries', 'รายการ')}` : `${tl('due ', 'ครบ ')}${dl(C.cardStatementOf(ST, card, k).due)} · ${list.length} ${tl('entries', 'รายการ')}`;
+    return `<div class="ledger" style="padding:0 14px"><div class="mon bhd"><span class="mt"><b>${title}</b><small>${sub}</small></span><span class="ms">${b && k !== 'pre' ? `<span class="num">฿${fm(b.total)}</span>` : ''}${k === 'pre' ? '' : stat(k, b)}</span></div>${list.map(e => rowHTML(e) + tagOf(e)).join('')}</div>`; }).join('');
+  if (more) { $('hlist').insertAdjacentHTML('beforeend', more); $('hsAll').onclick = () => { HB = 'all'; renderHist(); }; }
+  bindRows($('hlist'));
 }
 function seg2(el, items, cur, onPick) {
   el.innerHTML = items.map(([k, l]) => `<button aria-pressed="${k === cur}" data-k="${k}">${l}</button>`).join('');

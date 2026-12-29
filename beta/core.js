@@ -251,11 +251,17 @@
     }
     const list = [...map.values()].sort((a, b) => a.close.localeCompare(b.close));
     // payments settle the oldest statement first
-    let pay = state.entries.filter(e => e.type === 'transfer' && e.to === card && !e.pre && !e.off && (!asOf || e.date <= asOf))
-      .reduce((s, e) => s + e.amount, 0);
+    const pays = state.entries.filter(e => e.type === 'transfer' && e.to === card && !e.pre && !e.off && (!asOf || e.date <= asOf))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    let pay = pays.reduce((s, e) => s + e.amount, 0), extra = 0;
     // a credit bigger than its statement's purchases lowers what is still owed, oldest statement first, like a payment
-    for (const s of list) if (s.total < 0) { pay -= s.total; s.total = 0; }
+    for (const s of list) if (s.total < 0) { extra -= s.total; s.total = 0; }
+    pay += extra;
     for (const s of list) { const p = Math.min(pay, s.total); s.paid = p; pay -= p; }
+    // which payments paid which statement (same oldest-first order: extra credit first, then payments by date)
+    const q = pays.map(e => ({ id: e.id, left: e.amount }));
+    for (const s of list) { let need = s.total; const u = Math.min(extra, need); extra -= u; need -= u; s.byCredit = u > 0; s.payIds = [];
+      while (need > 0 && q.length) { const t = q[0], v = Math.min(t.left, need); t.left -= v; need -= v; s.payIds.push(t.id); if (!t.left) q.shift(); } }
     for (const s of list) {
       s.remaining = s.total - s.paid;
       s.closed = asOf ? asOf > s.close : true; // purchases on the 17th still belong to that statement
