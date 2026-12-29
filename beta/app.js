@@ -660,13 +660,14 @@ function wallet() {
   $('wAccts').innerHTML = accts.map(k => wr('a:' + k, (ST.accounts.find(a => a.k === k) || {}).inv ? 'i-chart' : 'i-bank', acct(k), [isInvA(k) ? tl('investment · not in totals', 'เงินลงทุน · ไม่นับในยอดรวม') : '', k === ST.salaryTo ? tl('salary in', 'เงินเดือนเข้า') : '', k === ST.spendTo ? tl('spending', 'ใช้จ่ายประจำ') : ''].filter(Boolean).join(' · '), fm(b[k] || 0))).join('');
   const cards = liveCards();
   $('wCardSec').hidden = !cards.length;
-  const owedAll = cards.reduce((s, k) => s + cardOwed(k), 0); $('wCardSum').innerHTML = owedAll > 0 ? `${tl('owed', 'ค้างจ่าย')} <b class="neg">฿${fm(owedAll)}</b>` : tl('nothing owed', 'ไม่มียอดค้าง'); $('wCardSum').classList.remove('neg');
+  const owedAll = cards.reduce((s, k) => s + cardOwed(k), 0); $('wCardSum').innerHTML = owedAll > 0 ? `${tl('total used', 'ยอดใช้บัตรรวม')} <b class="neg">฿${fm(owedAll)}</b>` : tl('nothing owed', 'ไม่มียอดค้าง'); $('wCardSum').classList.remove('neg');
   $('wCards').innerHTML = cards.map(k => { const sts = C.statements(ST, ST.today, k), billed = sts.filter(s => s.closed && s.remaining > 0), open = sts.filter(s => !s.closed);
     const openAmt = open.reduce((t, s) => t + s.remaining, 0), nx = open[0] || C.cardStatementOf(ST, k, ST.today);
     // the same two numbers the bank's card app shows: the bill to pay, and what is not billed yet
-    const sub = [...billed.map(s => tl(`Bill ฿${fm(s.remaining)} · pay by ${dl(s.due)}`, `บิล ฿${fm(s.remaining)} · ครบ ${dl(s.due)}`)),
-      tl(`Not billed ฿${fm(openAmt)}<br>closes ${dl(nx.close)}`, `ยังไม่ออกบิล ฿${fm(openAmt)}<br>สรุปยอด ${dl(nx.close)}`)].join('<br>');
-    return wr('a:' + k, 'i-card', acct(k), sub, fm(cardOwed(k)), cardOwed(k) > 0 ? 'neg' : ''); }).join('');
+    const sub = [...billed.map(s => s.status === 'overdue' ? `<span class="neg" style="font-weight:600">${tl(`Bill ฿${fm(s.remaining)} · overdue ${dl(s.due)}`, `บิล ฿${fm(s.remaining)} · เลยกำหนด ${dl(s.due)}`)}</span>` : tl(`Bill ฿${fm(s.remaining)} · pay by ${dl(s.due)}`, `บิล ฿${fm(s.remaining)} · ครบ ${dl(s.due)}`)),
+      openAmt > 0 || !billed.length ? tl(`Not billed ฿${fm(openAmt)} · closes ${dl(nx.close)}`, `ยังไม่ออกบิล ฿${fm(openAmt)} · ปิด ${dl(nx.close)}`) : ''].filter(Boolean).join('<br>');
+    const ow = cardOwed(k);
+    return wr('a:' + k, 'i-card', acct(k), sub, ow > 0 ? `<small class="wtot">${tl('total', 'รวม')}</small>${fm(ow)}` : fm(ow), ow > 0 ? 'neg' : ''); }).join('');
   document.querySelectorAll('#s-wallet [data-hf]').forEach(x => x.onclick = () => { if (x.dataset.hf.startsWith('a:') && !C.isCard(x.dataset.hf.slice(2))) return openAcct(x.dataset.hf.slice(2)); HF = x.dataset.hf; HC = 'cur'; go('hist'); });
   // loans on bills
   const loans = (ST.bills || []).map(bl => ({ bl, x: C.loanStatus(ST, bl, ST.today) })).filter(o => o.x);
@@ -914,7 +915,8 @@ function detailHTML(e) {
       const s = C.cardStatementOf(ST, e.from, e.date), closed = ST.today > s.close, p = stmtPayment(e.from, s.close);
       const src = acct(p ? p.from : cardFrom(e.from));
       ev.push({ at: s.close, ok: closed, wait: !closed, k: tl('Card bill', 'บิลบัตร'), v: `${tl('closes', 'สรุปยอด')} ${D(s.close)}` });
-      ev.push(p ? { at: p.date, ok: 1, k: tl(`Left ${src}`, `เงินออกจาก ${src}`), v: `${D(p.date)} · ${tl('bill paid', 'จ่ายบิลแล้ว')}` } : { at: '9999', wait: 1, k: tl(`Left ${src}`, `เงินออกจาก ${src}`), v: `${tl('due', 'กำหนด')} ${D(s.due)}` });
+      const stC = !p && closed && C.statements(ST, null, e.from).find(x => x.close === s.close);
+      ev.push(p ? { at: p.date, ok: 1, k: tl(`Left ${src}`, `เงินออกจาก ${src}`), v: `${D(p.date)} · ${tl('bill paid', 'จ่ายบิลแล้ว')}` } : stC && stC.remaining === 0 ? { at: s.close, ok: 1, k: tl(`Left ${src}`, `เงินออกจาก ${src}`), v: tl('covered by refunds/cash back · nothing to pay', 'หักด้วยเงินคืนแล้ว ไม่ต้องจ่าย') } : { at: '9999', wait: 1, k: tl(`Left ${src}`, `เงินออกจาก ${src}`), v: `${tl('due', 'กำหนด')} ${D(s.due)}` });
     }
     if (e.bill) { const bl = (ST.bills || []).find(x => x.id === e.bill); if (bl) ev.push({ at: e.date, ok: 1, k: tl('Monthly bill', 'รายจ่ายประจำ'), v: esc(billName(bl)) }); }
     if (isTreat(e)) ev.push({ at: '9999', k: tl(`Treat ${person(e.from.slice(7))}`, `เลี้ยง${person(e.from.slice(7))}`), v: tl('let go of what they owed you', 'ยกยอดที่เขาค้างให้') });
