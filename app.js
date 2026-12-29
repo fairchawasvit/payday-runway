@@ -1385,14 +1385,6 @@ function renderQuickIO() {
   $('qSheetPad').classList.toggle('off', !PAD);
   drawPad($('qPad'), renderQuick);
 }
-// new money outside the salary: keep it to spend, or put it in a pocket now
-function askExtra({ amt, to }) {
-  const pots = ST.pots.filter(p => !p.arch);
-  if (!pots.length) return;
-  sheet(tl(`New money ฿${fm(amt)}: what is it for?`, `เงินเข้าใหม่ ฿${fm(amt)} จะใช้ทำอะไร`), [['__keep', tl('Keep it to spend (already counted)', 'เก็บไว้ใช้ (นับเป็นเงินใช้ได้แล้ว)')], ['', tl('Or put it in a pocket', 'หรือโอนเข้ากอง')], ...pots.map(p => ['pot:' + p.id, pn(p)])], '__keep', k => {
-    closeSheet(); if (k === '__keep' || !k) return;
-    attempt({ type: 'transfer', date: ST.today, amount: amt, from: to, to: k, xtra: true }, { msg: tl(`Moved ฿${fm(amt)} to ${acct(k)}. Move it in MAKE too.`, `โอน ฿${fm(amt)} เข้า ${acct(k)} แล้ว · อย่าลืมโอนในแอป MAKE ด้วย`) }); renderAdd(); });
-}
 function saveSplit() { const { list, err, warn } = checkSplit(); if (err) { toast(err); return; }
   if (warn && !F.splitOk) { F.splitOk = true; toast(tl('Check the warning, then tap Save again', 'ตรวจคำเตือน แล้วกดบันทึกอีกครั้ง')); return; }
   const g = Date.now(), undos = [];
@@ -1807,7 +1799,7 @@ function renderCyclePlan() {
     <div class="assign" id="cpAssign"></div>
     <div class="sec" id="cpPots"><h2><span class="h">${tl('Save to MAKE', 'โอนเก็บ MAKE ต้นรอบ')}</span><span class="num" id="cpPotSum">฿${fm0(sum(P.pots))}</span></h2><div class="ledger">
       ${pots.map(p => { const over = !!(p.once && p.once.pay === start), d = PD.pots[p.id] || 0;
-        return `<div class="ln"><span class="k">${esc(pn(p))}<small>${p.id === 'cashflow' ? tl('Keep leftover from the start · 0 is fine · what is left at close still comes here', 'เก็บเงินเหลือตั้งแต่ต้นรอบ · ใส่ 0 ได้ · ที่เหลือตอนปิดรอบยังเข้ากองนี้') : esc(potLine(p, bal['pot:' + p.id] || 0, start, C.leftToAssign(ST, start) < 0))}${over ? ' · ' + tl(`Default ${fm0(d)}`, `ค่าตั้งต้น ${fm0(d)}`) : ''}</small></span>
+        return `<div class="ln"><span class="k">${esc(pn(p))}<small>${p.id === 'cashflow' ? tl('Keep leftover from the start · 0 is fine · what is left at close still comes here', 'เก็บเงินเหลือตั้งแต่ต้นรอบ · ใส่ 0 ได้ · ที่เหลือตอนปิดรอบยังเข้ากองนี้') : esc(potLine(p, bal['pot:' + p.id] || 0, start, P.salary - sum(P.pots) - P.bills - sum(P.cats) < 0))}${over ? ' · ' + tl(`Default ${fm0(d)}`, `ค่าตั้งต้น ${fm0(d)}`) : ''}</small></span>
         <span class="pin"><span class="row">${over ? `<button type="button" class="was" data-usedefp="${esc(p.id)}" aria-label="${tl('Use default', 'ใช้ค่าตั้งต้น')} ${fm0(d)}">↺ ${fm0(d)}</button>` : ''}<input class="field${over ? ' ch' : ''}" type="number" inputmode="decimal" min="0" step="0.01" data-pp="${esc(p.id)}" value="${P.pots[p.id] ? v(P.pots[p.id]) : ''}" placeholder="0" aria-label="${esc(pn(p))}"></span>
         ${over ? `<button type="button" class="mkdef" data-mkdefp="${esc(p.id)}">${tl('Make default', 'ตั้งเป็นค่าตั้งต้น')}</button>` : ''}</span></div>`; }).join('') || `<div class="ln"><span class="k">${tl('No pockets yet', 'ยังไม่มีกอง')}</span></div>`}</div></div>
     <div class="sec" id="cpBillSec"><h2><span class="h">${tl('Monthly bills', 'บิลประจำ')}</span><span class="num">฿${fm0(P.bills)}</span></h2><div class="ledger">
@@ -2327,7 +2319,10 @@ function renderSetup() {
     const fix = k => (k === gone.k ? SU.accts[0].k : k);
     if (list === 'accts') { SU.salaryTo = fix(SU.salaryTo); SU.spendTo = fix(SU.spendTo); SU.cards.forEach(c => { c.from = fix(c.from); }); }
     if (list === 'accts' || list === 'cards') SU.bills.forEach(x => { if (x.from === gone.k) x.from = SU.accts[0].k; });
-    undoStack = () => { Object.keys(SU).forEach(k => delete SU[k]); Object.assign(SU, snap); };
+    undoStack = () => { readSetup(); SU[list].splice(+i, 0, gone);
+      if (list === 'accts') { const f0 = SU.accts.find(x => x.k !== gone.k), fb = f0 ? f0.k : null, back = (cur, was) => (was === gone.k && cur === fb ? gone.k : cur);
+        SU.salaryTo = back(SU.salaryTo, snap.salaryTo); SU.spendTo = back(SU.spendTo, snap.spendTo); SU.cards.forEach((c, j) => { if (snap.cards[j]) c.from = back(c.from, snap.cards[j].from); }); }
+      if (list === 'accts' || list === 'cards') SU.bills.forEach((x, j) => { if (snap.bills[j] && snap.bills[j].from === gone.k && x.from === (SU.accts.find(y => y.k !== gone.k) || {}).k) x.from = gone.k; }); };
     renderSetup(); toast(tl('Removed', 'ลบแล้ว'), true); });
   $('addSetupAcct').onclick = () => { readSetup(); SU.accts.push({ k: 'acct:a' + Date.now(), n: '', bal: '' }); renderSetup(); document.querySelector(`[data-su="accts.${SU.accts.length - 1}.n"]`).focus(); };
   $('addSetupPot').onclick = () => { readSetup(); SU.pots.push({ id: 'p' + Date.now(), name: '', bal: '', monthly: '', goal: '', by: '', repeat: false }); renderSetup(); document.querySelector(`[data-su="pots.${SU.pots.length - 1}.name"]`).focus(); };
