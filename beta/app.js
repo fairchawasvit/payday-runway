@@ -1237,7 +1237,7 @@ function renderQuick() {
   $('qCats').classList.toggle('ready', amt > 0 && !picked);
   const ok = amt > 0 && picked; $('qSave').disabled = !ok;
   $('qSave').textContent = ok ? tl(`Save ${cn(picked)} ฿${fm(amt)}`, `บันทึก ${cn(picked)} ฿${fm(amt)}`) : tl('Save', 'บันทึก');
-  if (picked && !top.some(c => c.id === picked)) top[top.length - 1] = live.find(c => c.id === picked); // keep a pick from "Others" visible
+  { const pc = picked && !top.some(c => c.id === picked) && live.find(c => c.id === picked); if (pc) top[top.length - 1] = pc; } // keep a pick from "Others" visible (a bill's own category may not be in the list)
   $('qCats').innerHTML = top.map(c => `<button type="button" class="qcat" aria-pressed="${c.id === picked}" data-c="${esc(c.id)}"><svg class="i"><use href="#${CAT_ICO[c.id] || 'i-tag'}"/></svg><span>${esc(L === 'th' ? c.th : c.en)}</span></button>`).join('') +
     (live.length > top.length ? `<button type="button" class="qcat qmore" data-c="__more"><svg class="i"><use href="#i-list"/></svg><span>${tl('More', 'เพิ่มเติม')}</span></button>` : '');
   $('qCats').querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -2435,3 +2435,8 @@ window.Store.persistStorage();
 window.__app = { get ST() { return ST; }, go, F: () => F, setF: f => { F = { ...blankForm(), full: true, ...f }; }, renderAdd, C,
   loadSample() { ST = migrate(sampleState()); ST.today = '2026-11-23'; F = blankForm(); persist(); go('home'); } };
 })();
+
+// while the phone keyboard is up, the bottom bar hides so the fields stay in view (it comes back when the keyboard closes)
+{ const typing = el => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(el.type)));
+  document.addEventListener('focusin', e => { if (typing(e.target)) document.body.classList.add('kb'); });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!typing(document.activeElement)) document.body.classList.remove('kb'); }, 50)); }
